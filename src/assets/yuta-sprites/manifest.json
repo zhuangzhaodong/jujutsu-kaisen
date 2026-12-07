@@ -1,0 +1,349 @@
+{
+  "version": 1,
+  "scale": 0.6,
+  "clips": {
+    "idle": {
+      "image": "yuta-idle.webp",
+      "frames": [
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ]
+    },
+    "run": {
+      "image": "yuta-run.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 704,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 1056,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "fps": 12
+    },
+    "jump": {
+      "image": "yuta-jump.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "fps": 10
+    },
+    "hurt": {
+      "image": "yuta-hurt.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "fps": 12
+    },
+    "down": {
+      "image": "yuta-down.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "fps": 5
+    },
+    "combo1": {
+      "image": "yuta-combo1.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 704,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "phases": [1, 1, 1]
+    },
+    "combo2": {
+      "image": "yuta-combo2.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 704,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "phases": [1, 1, 1]
+    },
+    "combo3": {
+      "image": "yuta-combo3.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 704,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "phases": [1, 1, 1]
+    },
+    "skill1": {
+      "image": "yuta-sweep.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 704,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 1056,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "phases": [2, 1, 1]
+    },
+    "skill2": {
+      "image": "yuta-skill2.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 704,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 1056,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "phases": [2, 1, 1]
+    },
+    "skill3": {
+      "image": "yuta-skill3.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 704,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 1056,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "phases": [2, 1, 1]
+    },
+    "skill4": {
+      "image": "yuta-skill4.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 704,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        },
+        {
+          "x": 1056,
+          "y": 0,
+          "w": 352,
+          "h": 352,
+          "anchorX": 176,
+          "anchorY": 226
+        }
+      ],
+      "phases": [2, 1, 1]
+    }
+  }
+}

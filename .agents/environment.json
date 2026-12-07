@@ -1,0 +1,3 @@
+{
+  "install": "(test -f agent-prompts.json || cp agent-prompts.example.json agent-prompts.json) && npm ci --registry=https://registry.npmmirror.com"
+}

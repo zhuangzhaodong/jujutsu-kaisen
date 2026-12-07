@@ -1,0 +1,349 @@
+{
+  "version": 1,
+  "scale": 0.6,
+  "clips": {
+    "idle": {
+      "image": "megumi-idle.webp",
+      "frames": [
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ]
+    },
+    "run": {
+      "image": "megumi-run.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "fps": 12
+    },
+    "jump": {
+      "image": "megumi-jump.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "fps": 10
+    },
+    "hurt": {
+      "image": "megumi-hurt.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "fps": 12
+    },
+    "down": {
+      "image": "megumi-down.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "fps": 5
+    },
+    "combo1": {
+      "image": "megumi-combo1.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "phases": [1, 1, 1]
+    },
+    "combo2": {
+      "image": "megumi-combo2.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "phases": [1, 1, 1]
+    },
+    "combo3": {
+      "image": "megumi-combo3.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "phases": [1, 1, 1]
+    },
+    "skill1": {
+      "image": "megumi-skill1.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "phases": [2, 1, 1]
+    },
+    "skill2": {
+      "image": "megumi-skill2.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "phases": [2, 1, 1]
+    },
+    "skill3": {
+      "image": "megumi-skill3.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "phases": [2, 1, 1]
+    },
+    "skill4": {
+      "image": "megumi-skill4.webp",
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        }
+      ],
+      "phases": [2, 1, 1]
+    }
+  }
+}

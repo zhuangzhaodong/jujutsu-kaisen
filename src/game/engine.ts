@@ -1,0 +1,1971 @@
+import { CURSES, HEROES, STAGES } from './data';
+import { BOSS_SECOND_PHASE_DELAY, BOSS_SECOND_PHASE_HP, bossOpeningReach, bossSignatureNames, bossStrikePlan, isBossTechniqueSource } from './boss-techniques';
+import { ENEMY_FLOOR, ENEMY_LEFT, ENEMY_RIGHT, knockdownPath, knockdownPose, knockdownPosition, type KnockdownPath } from './enemy-knockdown';
+import { PLAYER_CINEMATICS } from './ultimate-cues';
+import { createEndlessRandom, endlessEncounter, endlessSkillCooldown, endlessSkillCost, offersUpgrade, rollUpgrades, UPGRADES } from './endless';
+import type { EndlessCheckpoint } from './endless-checkpoint';
+import { GOJO_DOMAIN_ACTIVE_FRAMES, GOJO_DOMAIN_VISUAL_FRAMES, gojoDomainContains, gojoDomainSize, gojoDomainTouches } from './gojo-domain-field';
+import { GOJO_PURPLE_BURST_FRAME, GOJO_PURPLE_CONTACT_FRAMES, hollowPurpleChargeCues } from './hollow-purple-timing';
+import { GOJO_BLUE_CHARGE, GOJO_BLUE_GATHER, GOJO_BLUE_HOLD, GOJO_BLUE_LAND, isLimitlessSkill, LIMITLESS_RELEASE_PALMS } from './limitless-origin';
+import {
+  SKILL_ACTIONS,
+  type Action,
+  type BattleHit,
+  type BattleSoundEvent,
+  type BattleState,
+  type Box,
+  type Effect,
+  type Enemy,
+  type EnemyKind,
+  type Facing,
+  type Hazard,
+  type Input,
+  type Player,
+  type Pose,
+  type RunConfig,
+  type Skill,
+  type SkillAction,
+  type SummonKind,
+  type SummonMotion,
+  type UpgradeId,
+} from './types';
+
+const FLOOR = ENEMY_FLOOR;
+const LEFT = ENEMY_LEFT;
+const RIGHT = 1720;
+const GATE = 1645;
+const VIEW = 960;
+const MAX_CE = 100;
+const PASSIVE_CE_PER_TICK = 0.03;
+const TECHNIQUE_DAMAGE_SCALE = 0.72;
+const PLAYER_WIDTH = 38;
+const PLAYER_HEIGHT = 84;
+const GOJO_BLUE_LIFE = 74;
+const GOJO_BLUE_WAVE_FRAMES = 16;
+const GOJO_RED_WAVE_SPEED = 24;
+const GOJO_RED_CONTACT_FRAMES = 96;
+const GOJO_RED_PULSE_INTERVAL = 22;
+const GOJO_PURPLE_WAVE_SPEED = 25;
+const GOJO_PURPLE_PULSE_INTERVAL = 14;
+const GOJO_PURPLE_SCAR_FADE = 40;
+const COMBO = [
+  { startup: 5, active: 4, recovery: 11, multiplier: 1, energyGain: 4 },
+  { startup: 6, active: 5, recovery: 12, multiplier: 1.2, energyGain: 5 },
+  { startup: 8, active: 6, recovery: 17, multiplier: 1.65, energyGain: 7 },
+] as const;
+
+type Attack = Exclude<Action, 'jump'>;
+type HeroCast = { action: Attack; expires: number };
+type EnemyUnit = Enemy & {
+  stun: number;
+  delay: number;
+  sequence: number;
+  move: Strike | null;
+  launch: { speed: number; bounced: boolean } | null;
+  knockdownPath?: KnockdownPath;
+  windDamage?: { damage: number; direction: Facing; color: string; next: number; remaining: number };
+};
+type Strike = {
+  elapsed: number;
+  warning: number;
+  active: number;
+  recovery: number;
+  zones: StrikeZone[];
+  damage: number;
+  technique?: number;
+  cast?: () => void;
+  trail?: number;
+};
+type StrikeZone = Hazard & { offset: number; length: number; didHit: boolean };
+type EnemyBolt = {
+  id: number;
+  x: number;
+  y: number;
+  speed: number;
+  life: number;
+  damage: number;
+  color: string;
+  width: number;
+  source: EnemyKind;
+  attack: number;
+};
+type Visual = Effect & { age: number; life: number; contact?: { age: number; duration: number } };
+type FollowThrough = { frame: number; area: Box; skill: Skill; amount: number; push: number; stun: number; facing: Facing };
+type Field = {
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  age: number;
+  damage: number;
+  color: string;
+  facing: Facing;
+  skillId: string;
+} & ({ kind: 'pull' | 'swarm' } | { kind: 'domain'; pulses: Map<number, number> });
+type BlueWave = { visual: Visual; field: Field };
+type RedWave = { visual: Visual; damage: number; endX: number };
+type PurpleContact = { target: EnemyUnit; x: number; y: number; pushTo: number; age: number };
+type PurpleWave = RedWave & { contact?: PurpleContact; missAge?: number };
+type HitDetails = Pick<BattleHit, 'power' | 'source' | 'direction' | 'skillId'> & {
+  penetrate?: boolean;
+  launch?: { speed: number; lift: number };
+  rupture?: true;
+  periodic?: true;
+};
+type Companion = {
+  id: number;
+  kind: SummonKind;
+  x: number;
+  y: number;
+  facing: Facing;
+  age: number;
+  life: number;
+  damage: number;
+  color: string;
+  range: number;
+  interval: number;
+  skillId: Skill['id'];
+  moving: boolean;
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function toward(value: number, target: number, step: number): number {
+  return value + clamp(target - value, -step, step);
+}
+
+function smoothStep(value: number): number {
+  const t = clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function intersects(a: Box, b: Box): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function facingOf(x: number): Facing {
+  return x < 0 ? -1 : 1;
+}
+
+function front(x: number, feet: number, facing: Facing, range: number, height = 86): Box {
+  return { x: facing === 1 ? x : x - range, y: feet - height, w: range, h: height + 10 };
+}
+
+function around(x: number, y: number, radius: number, h: number): Box {
+  return { x: x - radius, y, w: radius * 2, h };
+}
+
+function enemyBox(enemy: Enemy): Box {
+  const stats = CURSES[enemy.kind];
+  return { x: enemy.x - stats.width / 2, y: enemy.y - stats.height, w: stats.width, h: stats.height };
+}
+
+const summonMotion: Record<SummonKind, { life: number; interval: number }> = {
+  dogs: { life: 132, interval: 26 },
+  nue: { life: 104, interval: 26 },
+  serpent: { life: 52, interval: 52 },
+  toad: { life: 75, interval: 34 },
+  elephant: { life: 84, interval: 28 },
+  rabbits: { life: 130, interval: 22 },
+  mahoraga: { life: 132, interval: 33 },
+  spirit: { life: 162, interval: 26 },
+  rika: { life: 164, interval: 26 },
+};
+
+function companionMotion(ally: Companion): SummonMotion {
+  // publishEffects observes the companion after the simulation advances its age.
+  const age = Math.max(0, ally.age - 1);
+  const intervalFrame = age % ally.interval;
+  if (age >= ally.interval) {
+    if (intervalFrame < 6) return 'strike';
+    if (intervalFrame < 9) return 'recover';
+  }
+  if (intervalFrame >= ally.interval - 5) return 'warn';
+  return ally.moving || ally.kind === 'nue' ? 'walk' : 'idle';
+}
+
+export class Battle {
+  readonly state: BattleState;
+  private readonly hero: (typeof HEROES)[RunConfig['heroId']];
+  private readonly stage: (typeof STAGES)[RunConfig['stageId']];
+  private readonly endlessRandom: ReturnType<typeof createEndlessRandom> | undefined;
+  private readonly onCheckpoint: ((checkpoint: EndlessCheckpoint | null) => void) | undefined;
+  private endlessHealthScale = 1;
+  private endlessDamageScale = 1;
+  private endlessRewardAt = 0;
+  private cinematicUntil = 0;
+  private units: EnemyUnit[] = [];
+  private knockedOut: { actor: EnemyUnit; start: number }[] = [];
+  private projectiles: EnemyBolt[] = [];
+  private visuals: Visual[] = [];
+  private followThroughs: FollowThrough[] = [];
+  private fields: Field[] = [];
+  private companions: Companion[] = [];
+  private cast: HeroCast | null = null;
+  private attackHits = new Set<number>();
+  private combo = 0;
+  private comboUntil = 0;
+  private jumpBuffer = 0;
+  private coyote = 5;
+  private stun = 0;
+  private buffUntil = 0;
+  private noticeUntil = 0;
+  private mobWave = 0;
+  private spawnIn = 12;
+  private pendingGate = 0;
+  private nextId = 1;
+  private holdFrames = 0;
+  private hitSequence = 0;
+  private readonly hits: BattleHit[] = [];
+  private readonly cues: BattleSoundEvent[] = [];
+  private dashFrames = 0;
+  private dashSpeed = 0;
+  private blueLinkUntil = 0;
+  private blueWave: BlueWave | undefined;
+  private redWave: RedWave | undefined;
+  private purpleWave: PurpleWave | undefined;
+  private purpleFollowUp = false;
+  private automaticPurple = false;
+
+  constructor(
+    config: RunConfig,
+    { checkpoint, onCheckpoint }: { checkpoint?: EndlessCheckpoint; onCheckpoint?: (checkpoint: EndlessCheckpoint | null) => void } = {},
+  ) {
+    this.hero = HEROES[config.heroId];
+    this.stage = STAGES[config.stageId];
+    const endless = config.mode === 'endless';
+    const saved = endless ? checkpoint : undefined;
+    const x = saved === undefined ? (endless ? 800 : 110) : clamp(saved.x, LEFT, GATE - 45);
+    this.endlessRandom = endless ? createEndlessRandom(saved?.randomState ?? config.seed) : undefined;
+    this.onCheckpoint = endless ? onCheckpoint : undefined;
+    this.state = {
+      config,
+      frame: saved?.frame ?? 0,
+      phase: 'fight',
+      room: 0,
+      wavesRemaining: endless ? 1 : this.stage.waves.length,
+      player: {
+        x,
+        y: FLOOR,
+        facing: saved?.facing ?? 1,
+        hp: saved?.hp ?? this.hero.hp,
+        maxHp: this.hero.hp,
+        vx: 0,
+        vy: 0,
+        energy: saved?.energy ?? 70,
+        grounded: true,
+        guard: 0,
+        invulnerable: 0,
+        cooldowns: saved?.cooldowns ?? [0, 0, 0, 0],
+        pose: null,
+      },
+      enemies: [],
+      hazards: [],
+      effects: [],
+      hits: this.hits,
+      platforms: this.stage.platforms,
+      cameraX: clamp(x - 430, 0, RIGHT + 38 - VIEW),
+      gateX: GATE,
+      notice: '消灭本区咒灵，解除右侧结界。',
+    };
+    this.noticeUntil = 148;
+    if (endless) {
+      const wave = saved?.wave ?? 1;
+      const choices = saved?.choices ?? [];
+      this.state.endless = {
+        wave,
+        cleared: choices.length > 0 ? wave : wave - 1,
+        kills: saved?.kills ?? 0,
+        score: saved?.score ?? 0,
+        boss: null,
+        choices,
+        upgrades: { ...saved?.upgrades },
+      };
+      if (choices.length > 0) {
+        this.spawnIn = 0;
+        this.state.wavesRemaining = 0;
+        this.show('试炼清场 · 选择一项强化', 1);
+      } else {
+        this.prepareEndlessWave(wave);
+      }
+    }
+  }
+
+  chooseUpgrade(id: UpgradeId): boolean {
+    const { endless, phase } = this.state;
+    if (phase !== 'fight' || endless === undefined || !endless.choices.includes(id)) return false;
+    const rank = this.upgradeRank(id);
+    if (rank >= UPGRADES[id].maxRank) return false;
+    endless.upgrades = { ...endless.upgrades, [id]: rank + 1 };
+    this.nextEndlessWave();
+    return true;
+  }
+
+  get soundEvents(): readonly BattleSoundEvent[] {
+    return this.cues;
+  }
+
+  step(input: Input): void {
+    const state = this.state;
+    this.hits.length = 0;
+    this.cues.length = 0;
+    if (state.phase === 'won' || state.phase === 'lost' || (state.endless?.choices.length ?? 0) > 0) return;
+    const player = state.player;
+    state.frame++;
+    this.tickKnockedOut();
+    const accelerated = this.fields.some(
+      (field) => field.kind === 'domain' && gojoDomainContains(gojoDomainSize(field.radius, field.age), player.x - field.x, player.y - 60 - field.y),
+    );
+    player.cooldowns = player.cooldowns.map((time, slot) => {
+      const id = state.config.loadout[slot]?.id;
+      return Math.max(0, time - (accelerated && (id === 'gojo-blue' || id === 'gojo-red') ? 2 : 1));
+    });
+    player.invulnerable = Math.max(0, player.invulnerable - 1);
+    player.guard = Math.max(0, player.guard - 1);
+    this.stun = Math.max(0, this.stun - 1);
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - 1);
+    if (input.actions.includes('jump')) this.jumpBuffer = 7;
+    this.bufferAttack(input);
+    this.tickVisuals();
+    if (state.frame >= this.noticeUntil) state.notice = '';
+    this.movePlayer(input);
+    this.tickPlayerPose();
+    this.tickTechniqueWaves();
+    this.tickFollowThroughs();
+    this.tickFields();
+    this.tickCompanions();
+
+    if (state.phase === 'gate') {
+      if (player.x >= GATE - 25) this.passGate();
+    } else {
+      this.updateFight();
+    }
+    this.publishEffects();
+    this.publishKnockedOut();
+    state.enemies = this.units;
+    if (state.bossCue !== undefined && !state.enemies.some((enemy) => enemy.id === state.bossCue?.enemyId && (enemy.pose === 'warn' || enemy.pose === 'hit'))) {
+      delete state.bossCue;
+    }
+    const targetCamera = clamp(player.x - 430, 0, RIGHT + 38 - VIEW);
+    state.cameraX += (targetCamera - state.cameraX) * 0.13;
+  }
+
+  private bufferAttack(input: Input): void {
+    const frame = this.state.frame;
+    const player = this.state.player;
+    this.holdFrames = input.attackHeld ? this.holdFrames + 1 : 0;
+    let action: Attack | undefined;
+    for (const candidate of input.actions) {
+      if (candidate === 'jump') continue;
+      if (action === undefined || candidate !== 'attack') action = candidate;
+    }
+    if (action !== undefined) {
+      this.cast = { action, expires: frame + (this.hero.id === 'gojo' ? 34 : 14) };
+    } else if (this.holdFrames >= 15 && this.cast === null && player.pose === null) {
+      this.cast = { action: 'attack', expires: frame + 1 };
+    }
+    if (this.cast !== null && this.cast.expires < frame) this.cast = null;
+  }
+
+  private movePlayer(input: Input): void {
+    const { player } = this.state;
+    const axis = clamp(input.axis, -1, 1);
+    if (this.stun === 0 && this.cast !== null && (player.pose === null || this.canCancel(player.pose, this.cast.action))) {
+      const action = this.cast.action;
+      this.cast = null;
+      const oldFacing = player.facing;
+      if (Math.abs(axis) > 0.08) player.facing = facingOf(axis);
+      if (!this.beginAttack(action)) player.facing = oldFacing;
+    }
+    if (this.jumpBuffer > 0 && this.stun === 0 && (player.grounded || this.coyote > 0) && (player.pose === null || this.canCancel(player.pose))) {
+      player.pose = null;
+      delete player.movement;
+      player.vy = -14.8;
+      player.grounded = false;
+      this.coyote = 0;
+      this.jumpBuffer = 0;
+    }
+    if (player.movement?.kind === 'flyby') {
+      this.advanceBlueFlyby(player, player.movement);
+      return;
+    }
+    if (player.movement?.kind === 'blue-hover') {
+      this.advanceBlueHover(player, player.movement);
+      return;
+    }
+    if (player.movement?.kind === 'blue-land') {
+      this.advanceBlueLand(player, player.movement);
+      return;
+    }
+    if (!input.jumpHeld && player.vy < -6) player.vy = -6;
+    const restricted = this.stun > 0 || (player.pose !== null && (player.grounded || player.pose.skill?.id === 'gojo-blue'));
+    const target = ((restricted ? 0 : axis) * this.hero.speed) / 60;
+    player.vx = player.movement === undefined ? toward(player.vx, target, player.grounded ? 1.5 : 0.83) : this.advanceTechniqueMovement(player);
+    if (Math.abs(axis) > 0.08 && player.pose === null && this.stun === 0) player.facing = facingOf(axis);
+    const edge = this.state.phase === 'gate' ? RIGHT : GATE - 48;
+    const dash = this.dashFrames > 0 ? this.dashSpeed : 0;
+    this.dashFrames = Math.max(0, this.dashFrames - 1);
+    player.x = clamp(player.x + player.vx + dash, LEFT, edge);
+    const priorY = player.y;
+    const wasGrounded = player.grounded;
+    const landing = this.landingHeight(player.x, priorY);
+    const nextY = priorY + player.vy;
+    player.grounded = player.vy >= 0 && nextY >= landing;
+    if (player.grounded) {
+      if (!wasGrounded && player.vy >= 5) this.cues.push({ kind: 'landing' });
+      player.y = landing;
+      player.vy = 0;
+      this.coyote = 5;
+    } else {
+      player.y = nextY;
+      player.vy = Math.min(14.2, player.vy + 0.79);
+      this.coyote = wasGrounded ? 5 : Math.max(0, this.coyote - 1);
+    }
+  }
+
+  private landingHeight(x: number, priorY: number): number {
+    let landing = FLOOR;
+    for (const platform of this.state.platforms) {
+      if (x + 12 > platform.x && x - 12 < platform.x + platform.w && priorY <= platform.y) landing = Math.min(landing, platform.y);
+    }
+    return landing;
+  }
+
+  private canCancel(pose: Pose, next?: Attack): boolean {
+    const activeEnd = pose.startup + pose.active;
+    const remaining = activeEnd + pose.recovery - pose.frame;
+    const nextSlot = this.state.config.loadout.find((_, slot) => SKILL_ACTIONS[slot] === next);
+    if (this.hero.id === 'gojo') {
+      if (this.purpleFollowUp && pose.skill?.id === 'gojo-red') return false;
+      if (pose.skill?.id === 'gojo-blue' && pose.frame <= activeEnd + GOJO_BLUE_LAND) return false;
+      if (pose.frame >= activeEnd && pose.action === 'attack' && this.combo === 2 && (nextSlot?.id === 'gojo-blue' || nextSlot?.id === 'gojo-red')) return true;
+    }
+    if (pose.skill !== undefined && next !== 'attack') return pose.frame >= activeEnd;
+    return pose.action === 'attack' && next !== 'attack' && this.attackHits.size > 0 && pose.frame >= activeEnd && remaining <= 9;
+  }
+
+  private advanceTechniqueMovement(player: Player): number {
+    const movement = player.movement;
+    if (movement === undefined) return 0;
+    const fraction = movement.frame / movement.duration;
+    movement.frame++;
+    if (movement.frame >= movement.duration) delete player.movement;
+    if (movement.kind === 'backhop') return -player.facing * (5.6 - 3.7 * fraction);
+    if (movement.kind === 'step') return player.facing * movement.drive * (1 - fraction);
+    return 0;
+  }
+
+  private advanceBlueFlyby(player: Player, movement: Extract<NonNullable<Player['movement']>, { kind: 'flyby' }>): void {
+    const pose = player.pose;
+    if (pose === null) return;
+    const target = this.units.find((unit) => unit.id === pose.targetId && unit.hp > 0);
+    if (target === undefined && this.launchBlueFlyby(pose)) return;
+    const { fromX, toX, fromY, toY, approachX, approachFrames, duration } = movement;
+    const age = ++movement.frame;
+    const phase = age / duration;
+    // Carry most of the ground speed into the approach, then spread the crossover over its own beat.
+    const x =
+      age <= approachFrames
+        ? fromX + (approachX - fromX) * smoothStep(age / approachFrames)
+        : approachX + (toX - approachX) * smoothStep((age - approachFrames) / (duration - approachFrames));
+    const lowLift = 22 * smoothStep(phase / 0.25);
+    const rearLift = 17 * smoothStep((phase - 0.62) / 0.38);
+    const y = fromY + (toY + 39 - fromY) * smoothStep(phase) - lowLift - rearLift;
+    player.vx = x - player.x;
+    player.vy = y - player.y;
+    player.x = x;
+    player.y = y;
+    player.grounded = false;
+    this.coyote = 0;
+    if (age < duration) return;
+    if (target !== undefined && this.blueNeedsPass(player, target) && this.launchBlueFlyby(pose, target)) return;
+    this.beginBlueHover(pose, target, toY, 1);
+  }
+
+  private advanceBlueHover(player: Player, movement: Extract<NonNullable<Player['movement']>, { kind: 'blue-hover' }>): void {
+    const rise = smoothStep(++movement.frame / 9);
+    const y = movement.fromY + (movement.toY - movement.fromY) * rise;
+    player.vx = 0;
+    player.vy = y - player.y;
+    player.y = y;
+    player.grounded = false;
+    this.coyote = 0;
+  }
+
+  private advanceBlueLand(player: Player, movement: Extract<NonNullable<Player['movement']>, { kind: 'blue-land' }>): void {
+    const phase = ++movement.frame / movement.duration;
+    const drift = 1 - (1 - phase) ** 1.7;
+    const x = movement.fromX + (movement.toX - movement.fromX) * drift;
+    const y = movement.fromY + (movement.toY - movement.fromY) * phase ** 1.46;
+    player.vx = x - player.x;
+    player.vy = y - player.y;
+    player.x = x;
+    player.y = y;
+    player.grounded = phase >= 1;
+    if (!player.grounded) return;
+    player.vx = 0;
+    player.vy = 0;
+    this.coyote = 5;
+    this.cues.push({ kind: 'technique', cue: 'blue-land' });
+    delete player.movement;
+  }
+
+  private beginAttack(action: Attack): boolean {
+    const { player, frame } = this.state;
+    if (action === 'attack') {
+      this.combo = frame <= this.comboUntil ? (this.combo + 1) % COMBO.length : 0;
+      this.comboUntil = frame + 51;
+      const move = COMBO[this.combo] ?? COMBO[0];
+      const pose: Pose = {
+        action,
+        combo: this.combo + 1,
+        frame: 0,
+        startup: move.startup,
+        active: move.active,
+        recovery: move.recovery,
+      };
+      player.pose = pose;
+      delete player.movement;
+      this.attackHits.clear();
+      return true;
+    }
+    const index = SKILL_ACTIONS.indexOf(action);
+    const skill = this.state.config.loadout[index];
+    if (skill === undefined) return false;
+    if ((player.cooldowns[index] ?? 0) > 0) return false;
+    if (skill.grounded === true && !player.grounded) {
+      this.show('着地后可以展开此术式。', 65);
+      return false;
+    }
+    if (skill.id === 'geto-absorb' && !this.companions.some((companion) => companion.kind === 'spirit')) {
+      this.show('先用「咒灵召来」，再施展「咒灵吸收」。', 85);
+      return false;
+    }
+    const cost = endlessSkillCost(skill.cost, this.upgradeRank('efficiency'));
+    if (player.energy < cost) {
+      this.show('咒力不足，普攻命中可回充。', 85);
+      return false;
+    }
+    player.energy -= cost;
+    player.cooldowns = player.cooldowns.map((left, slot) => (slot === index ? this.skillCooldown(skill) : left));
+    this.automaticPurple = false;
+    this.startTechnique(action, skill);
+    return true;
+  }
+
+  private startTechnique(action: SkillAction, skill: Skill): void {
+    const { player, frame } = this.state;
+    const amplified = skill.id === 'gojo-red' && this.blueLinkUntil > 0 && frame <= this.blueLinkUntil;
+    if (this.hero.id === 'gojo' && skill.id !== 'gojo-blue' && skill.id !== 'gojo-red') this.blueLinkUntil = 0;
+    player.pose = {
+      action,
+      frame: 0,
+      startup: skill.startup,
+      active: skill.active,
+      recovery: skill.recovery,
+      skill,
+      ...(this.automaticPurple ? { linked: true } : {}),
+      ...(amplified ? { amplified: true } : {}),
+    };
+    this.cues.push({ kind: 'cast', pose: player.pose });
+    this.attackHits.clear();
+    delete player.movement;
+    if (skill.id === 'gojo-blue') {
+      player.vx = 0;
+      player.pose.recovery = Math.max(skill.recovery, GOJO_BLUE_LAND + 4);
+      player.movement = { kind: 'crouch', frame: 0, duration: GOJO_BLUE_CHARGE + 1 };
+    }
+  }
+
+  private blueTarget(): EnemyUnit | undefined {
+    const { player } = this.state;
+    let best: EnemyUnit | undefined;
+    let score = -Infinity;
+    for (const target of this.units) {
+      if (target.hp <= 0) continue;
+      const offset = (target.x - player.x) * player.facing;
+      const priority = Math.abs(offset) + (offset >= 0 ? RIGHT : 0);
+      if (priority <= score) continue;
+      best = target;
+      score = priority;
+    }
+    return best;
+  }
+
+  private launchBlueFlyby(pose: Pose, target = this.blueTarget()): boolean {
+    const { player, phase } = this.state;
+    if (target === undefined) return false;
+    const direction = facingOf(target.x === player.x ? player.facing : target.x - player.x);
+    const offset = CURSES[target.kind].width / 2 + 50;
+    const toX = clamp(target.x + direction * offset, LEFT, phase === 'gate' ? RIGHT : GATE - 48);
+    const approachX = clamp(target.x - direction * 44, Math.min(player.x, toX), Math.max(player.x, toX));
+    const approachFrames = Math.max(7, Math.ceil(Math.abs(approachX - player.x) / 19));
+    const duration = approachFrames + Math.max(24, Math.ceil(Math.abs(toX - approachX) / 7));
+    const toY = this.landingHeight(toX, player.y) - 39;
+    pose.startup = pose.frame + duration + GOJO_BLUE_GATHER;
+    pose.targetId = target.id;
+    player.facing = direction;
+    player.movement = { kind: 'flyby', frame: 0, duration, approachX, approachFrames, fromX: player.x, toX, fromY: player.y, toY };
+    this.cues.push({ kind: 'technique', cue: 'blue-flight' });
+    return true;
+  }
+
+  private blueNeedsPass(player: Player, target: EnemyUnit): boolean {
+    const edge = this.state.phase === 'gate' ? RIGHT : GATE - 48;
+    const room = player.facing === 1 ? edge - player.x : player.x - LEFT;
+    return (player.x - target.x) * player.facing < 10 && room > 1;
+  }
+
+  private beginBlueHover(pose: Pose, target: EnemyUnit | undefined, height: number, untilPoseTick = 0): void {
+    const { player } = this.state;
+    if (target !== undefined) {
+      const { facing } = player;
+      // A target at the extreme wall may have less than ten pixels of space on its far side.
+      if ((player.x - target.x) * facing < 10) target.x = clamp(player.x - facing * 12, LEFT, GATE - 12);
+      player.facing = facingOf(target.x - player.x);
+      pose.targetId = target.id;
+    } else {
+      delete pose.targetId;
+    }
+    pose.startup = pose.frame + GOJO_BLUE_GATHER + untilPoseTick;
+    player.movement = { kind: 'blue-hover', frame: 0, duration: GOJO_BLUE_GATHER + pose.active + 1, fromY: player.y, toY: height };
+    player.grounded = false;
+    player.vx = 0;
+    player.vy = 0;
+    this.coyote = 0;
+    this.cues.push({ kind: 'technique', cue: 'blue-gather' });
+  }
+
+  private beginBlueLand(player: Player): void {
+    const toX = clamp(player.x - player.facing * 42, LEFT, this.state.phase === 'gate' ? RIGHT : GATE - 48);
+    const toY = this.landingHeight(toX, player.y);
+    player.movement = { kind: 'blue-land', frame: 0, duration: GOJO_BLUE_LAND, fromX: player.x, toX, fromY: player.y, toY };
+  }
+
+  private fireAutomaticPurple(): boolean {
+    const index = this.state.config.loadout.findIndex(({ id }) => id === 'gojo-purple');
+    const skill = this.state.config.loadout[index];
+    const action = SKILL_ACTIONS[index];
+    this.purpleFollowUp = false;
+    if (skill === undefined || action === undefined) return false;
+    const { player } = this.state;
+    if ((player.cooldowns[index] ?? 0) > 0) return false;
+    const cost = Math.ceil((endlessSkillCost(skill.cost, this.upgradeRank('efficiency')) * 55) / 100);
+    if (player.energy < cost) return false;
+    player.energy -= cost;
+    this.automaticPurple = true;
+    player.cooldowns = player.cooldowns.map((time, slot) => (slot === index ? this.skillCooldown(skill) : time));
+    this.startTechnique(action, { ...skill, startup: 15, active: 18, recovery: 20 });
+    this.show('苍接赫 · 虚式「茈」', 80);
+    return true;
+  }
+
+  private tickPlayerPose(): void {
+    const { player } = this.state;
+    const pose = player.pose;
+    if (pose === null) {
+      player.energy = Math.min(MAX_CE, player.energy + PASSIVE_CE_PER_TICK);
+      return;
+    }
+    pose.frame++;
+    if (pose.skill?.id === 'gojo-blue') {
+      if (pose.frame === GOJO_BLUE_CHARGE && !this.launchBlueFlyby(pose)) this.beginBlueHover(pose, undefined, this.landingHeight(player.x, player.y) - 39);
+      if (pose.frame === pose.startup + 1) {
+        const target = this.units.find((unit) => unit.id === pose.targetId && unit.hp > 0);
+        if (target === undefined && this.launchBlueFlyby(pose)) return;
+      }
+      if (pose.frame === pose.startup + pose.active + 1) {
+        this.beginBlueLand(player);
+      }
+    }
+    if (pose.skill?.id === 'gojo-purple' && pose.frame <= pose.startup) {
+      const { blue, red, fusion } = hollowPurpleChargeCues(pose.startup);
+      if (pose.frame === blue) this.cues.push({ kind: 'technique', cue: 'purple-blue' });
+      if (pose.frame === red) this.cues.push({ kind: 'technique', cue: 'purple-red' });
+      if (pose.frame === fusion) {
+        this.cues.push({ kind: 'technique', cue: 'purple-fusion' });
+        if (pose.linked !== true) this.cues.push({ kind: 'voice', pose });
+      }
+    }
+    if (pose.skill?.id === 'gojo-domain' && pose.frame === 7) this.cues.push({ kind: 'voice', pose });
+    if (pose.frame > pose.startup + pose.active) player.energy = Math.min(MAX_CE, player.energy + PASSIVE_CE_PER_TICK);
+    if (pose.frame > pose.startup && pose.frame <= pose.startup + pose.active) {
+      if (pose.frame === pose.startup + 1) {
+        this.stepIntoRelease(pose);
+        this.cues.push({ kind: 'release', pose });
+      }
+      if (pose.skill === undefined) this.hitNormal();
+      else if (pose.frame === pose.startup + 1) {
+        const cinematic = PLAYER_CINEMATICS[pose.skill.id];
+        if (cinematic !== undefined) this.cinematicUntil = Math.max(this.cinematicUntil, this.state.frame + cinematic.duration);
+        this.releaseSkill(pose.skill);
+      }
+    }
+    if (this.purpleFollowUp && pose.skill?.id === 'gojo-red' && pose.frame >= pose.startup + pose.active + 4 && this.fireAutomaticPurple()) return;
+    if (pose.frame >= pose.startup + pose.active + pose.recovery) {
+      player.pose = null;
+      delete player.movement;
+      this.automaticPurple = false;
+    }
+  }
+
+  private stepIntoRelease(pose: Pose): void {
+    const { player } = this.state;
+    const skill = pose.skill;
+    if (skill?.id === 'gojo-blue') {
+      player.vx = 0;
+      return;
+    }
+    if (skill?.id === 'gojo-red' && player.grounded) {
+      player.movement = { kind: 'step', frame: 0, duration: 7, drive: 5.4 };
+      return;
+    }
+    if (skill?.id === 'gojo-purple') {
+      if (player.grounded) player.movement = { kind: 'step', frame: 0, duration: 6, drive: 3.3 };
+      return;
+    }
+    if (player.movement !== undefined || !player.grounded || skill?.id === 'gojo-red' || skill?.id === 'gojo-domain' || skill?.kind === 'dash') return;
+    const drive = skill === undefined ? 2.8 + this.combo * 0.8 : skill.kind === 'heal' || skill.kind === 'guard' ? -1.8 : 2.35;
+    player.movement = { kind: 'step', frame: 0, duration: 6, drive };
+  }
+
+  private hitNormal(): void {
+    const { player } = this.state;
+    const move = COMBO[this.combo] ?? COMBO[0];
+    const blackFlash = this.combo === 2 ? this.upgradeRank('blackFlash') : 0;
+    const damage = this.hero.power * move.multiplier * (1 + blackFlash * 0.35);
+    const box = front(player.x, player.y - 5, player.facing, this.hero.attackRange + this.combo * 9);
+    for (const target of this.units) {
+      if (this.attackHits.has(target.id) || target.hp <= 0 || !intersects(box, enemyBox(target))) continue;
+      if (this.attackHits.size === 0) {
+        player.energy = Math.min(MAX_CE, player.energy + move.energyGain + 2 * this.upgradeRank('momentum'));
+        if (blackFlash > 0) {
+          const impact = around(target.x + player.facing * 8, target.y - CURSES[target.kind].height * 0.73 - 23, 35, 62);
+          this.effect({ ...impact, color: '#b62145', facing: player.facing, kind: 'impact', label: '黑闪', progress: 0 }, 14);
+        }
+      }
+      this.attackHits.add(target.id);
+      const power = this.combo === 0 ? 'light' : this.combo === 1 ? 'medium' : 'heavy';
+      this.hitEnemy(target, damage, blackFlash > 0 ? '#fa648f' : this.hero.color, player.facing * (6 + this.combo * 6), this.combo === 2 ? 18 : 8, {
+        power,
+        source: 'normal',
+        direction: player.facing,
+      });
+    }
+  }
+
+  private releaseSkill(skill: Skill): void {
+    const { player } = this.state;
+    const facing = player.facing;
+    const y = player.y;
+    const x = player.x;
+    const hitBox = front(x, y, facing, skill.range, skill.kind === 'beam' ? 130 : 112);
+    const centered = around(x, y - 150, skill.range, 170);
+    const damage = skill.damage;
+    const palm = isLimitlessSkill(skill.id) ? LIMITLESS_RELEASE_PALMS[skill.id] : undefined;
+    const info = {
+      color: skill.color,
+      facing,
+      skillId: skill.id,
+      progress: 0,
+      ...(palm === undefined ? {} : { castOrigin: { x: x + facing * palm[0], y: y + palm[1] } }),
+    };
+    const hit = { source: 'skill', power: 'medium', direction: facing, skillId: skill.id } as const satisfies HitDetails;
+    this.show(skill.name, 64);
+    switch (skill.kind) {
+      case 'guard':
+        player.guard = Math.max(100, skill.active);
+        this.effect({ ...info, ...around(x, y - 94, 52, 98), kind: 'guard' }, 28);
+        return;
+      case 'pull': {
+        const target = this.units.find((unit) => unit.id === player.pose?.targetId && unit.hp > 0);
+        const center = clamp(target?.x ?? x + facing * Math.min(160, skill.range * 0.43), LEFT, GATE - 82);
+        const fieldY = target?.y ?? y;
+        const field: Field = {
+          x: center,
+          y: fieldY,
+          radius: skill.range * 0.6,
+          life: GOJO_BLUE_LIFE,
+          age: 0,
+          damage,
+          color: skill.color,
+          facing,
+          kind: 'pull',
+          skillId: skill.id,
+        };
+        this.blueLinkUntil = this.state.frame + GOJO_BLUE_HOLD + 48;
+        const waveHead = info.castOrigin ?? { x, y: y - 70 };
+        const visualY = Math.min(fieldY - 64, Math.max(fieldY - 122, waveHead.y + 14));
+        const visual = this.effect({ ...info, ...around(center, visualY - 80, field.radius, 160), kind: 'pull', waveHead }, GOJO_BLUE_HOLD);
+        this.blueWave = { field, visual };
+        return;
+      }
+      case 'repulse': {
+        const enhanced = skill.id === 'gojo-red' && this.state.player.pose?.amplified === true;
+        this.blueLinkUntil = 0;
+        if (enhanced) {
+          this.purpleFollowUp = true;
+          this.show('苍接赫 · 强化「赫」', 80);
+        }
+        const area = enhanced ? front(x, y, facing, skill.range * 1.24, 128) : hitBox;
+        if (skill.id === 'gojo-red') {
+          const endX = facing === 1 ? GATE : LEFT;
+          const origin = info.castOrigin ?? { x, y: y - 70 };
+          const waveHead = { ...origin, x: facing === 1 ? Math.min(endX, origin.x) : Math.max(endX, origin.x) };
+          const travel = Math.ceil(Math.abs(endX - waveHead.x) / GOJO_RED_WAVE_SPEED);
+          const visual = this.effect({ ...info, ...area, kind: 'orb', enhanced, waveHead }, Math.max(24, travel + 8));
+          this.redWave = { visual, endX, damage: enhanced ? damage * 1.2 : damage };
+          return;
+        }
+        this.hitArea(area, enhanced ? damage * 1.2 : damage, skill.color, facing * (enhanced ? 20 : 13), 18, {
+          ...hit,
+          power: enhanced ? 'heavy' : 'medium',
+          launch: { speed: facing * (enhanced ? 12 : 8.4), lift: enhanced ? 10 : 8 },
+        });
+        this.effect({ ...info, ...area, kind: 'orb', enhanced }, enhanced ? 31 : 24);
+        return;
+      }
+      case 'beam': {
+        if (skill.id === 'gojo-purple') {
+          const endX = facing === 1 ? GATE : LEFT;
+          const origin = info.castOrigin ?? { x, y: y - 68 };
+          const waveHead = { ...origin, x: facing === 1 ? Math.min(endX, origin.x) : Math.max(endX, origin.x) };
+          const travel = Math.ceil(Math.abs(endX - waveHead.x) / GOJO_PURPLE_WAVE_SPEED);
+          const area = front(x, y, facing, Math.abs(endX - x), 130);
+          const waveGround = { startX: x, endX: waveHead.x, y: FLOOR, clear: 0 };
+          const visual = this.effect(
+            { ...info, ...area, kind: 'beam', enhanced: this.automaticPurple, waveHead, waveGround },
+            travel + GOJO_PURPLE_SCAR_FADE + 2,
+          );
+          this.purpleWave = { visual, endX, damage };
+          return;
+        }
+        this.hitArea(hitBox, damage, skill.color, facing * 54, 31, { ...hit, power: 'heavy' });
+        this.effect({ ...info, ...hitBox, kind: 'beam' }, 34);
+        return;
+      }
+      case 'summon':
+        this.summon(skill, skill.summon ?? 'spirit');
+        return;
+      case 'swarm':
+        if (skill.id === 'megumi-combination') {
+          this.summon(skill, 'dogs', 0.7);
+          this.summon(skill, 'nue', 0.58);
+        }
+        this.fields.push({ x, y, radius: skill.range, life: 142, age: 0, damage, color: skill.color, facing, kind: 'swarm', skillId: skill.id });
+        this.effect({ ...info, ...centered, kind: 'burst' }, 142);
+        return;
+      case 'ritual':
+        this.summon(skill, 'mahoraga');
+        this.damagePlayer(Math.ceil(player.maxHp * 0.14), false, true);
+        return;
+      case 'burst':
+      case 'dash':
+        if (skill.kind === 'dash') {
+          this.dashFrames = 8;
+          this.dashSpeed = (facing * Math.min(125, skill.range * 0.42)) / this.dashFrames;
+        }
+        this.beginFollowThrough(hitBox, skill, facing, facing * 40, 34);
+        this.effect({ ...info, ...hitBox, kind: 'burst' }, 27);
+        return;
+      case 'sweep': {
+        const area = around(x, y - 112, skill.range, 122);
+        this.beginFollowThrough(area, skill, facing, 0, 20);
+        this.effect({ ...info, ...area, kind: 'burst' }, 24);
+        return;
+      }
+      case 'speech':
+        if (skill.id === 'gojo-domain') {
+          this.fields.push({
+            x: info.castOrigin?.x ?? x,
+            y: info.castOrigin?.y ?? y,
+            radius: skill.range,
+            life: GOJO_DOMAIN_ACTIVE_FRAMES,
+            age: 0,
+            damage: Math.max(damage, 10),
+            color: skill.color,
+            facing,
+            kind: 'domain',
+            skillId: skill.id,
+            pulses: new Map(),
+          });
+          this.effect({ ...info, ...centered, kind: 'speech' }, GOJO_DOMAIN_VISUAL_FRAMES);
+        } else {
+          this.hitArea(centered, damage, skill.color, 0, 104, hit);
+          this.effect({ ...info, ...centered, kind: 'speech' }, 36);
+        }
+        return;
+      case 'heal': {
+        if (skill.id === 'geto-absorb') {
+          const spirit = this.companions.findIndex((companion) => companion.kind === 'spirit');
+          if (spirit >= 0) this.companions.splice(spirit, 1);
+          this.buffUntil = this.state.frame + 300;
+        }
+        const healed = Math.min(player.maxHp - player.hp, damage);
+        player.hp += healed;
+        this.effect({ ...info, ...around(x, y - 104, 50, 102), kind: 'heal', amount: healed }, 38);
+        return;
+      }
+    }
+  }
+
+  private tickTechniqueWaves(): void {
+    const blue = this.blueWave;
+    if (blue !== undefined && blue.visual.age > 0) {
+      const start = blue.visual.castOrigin;
+      if (start !== undefined && blue.visual.age < GOJO_BLUE_WAVE_FRAMES) {
+        const fraction = blue.visual.age / GOJO_BLUE_WAVE_FRAMES;
+        const visualY = blue.visual.y + blue.visual.h / 2;
+        blue.visual.waveHead = { x: start.x + (blue.field.x - start.x) * fraction, y: start.y + (visualY - start.y) * fraction };
+      } else {
+        delete blue.visual.waveHead;
+        this.fields.push(blue.field);
+        this.blueWave = undefined;
+      }
+    }
+    this.tickWindWave();
+    this.tickFlameWave();
+  }
+
+  private beginWaveContact(visual: Visual, x: number, y: number, duration: number): void {
+    visual.waveContact = { x, y, progress: 0 };
+    visual.contact = { age: visual.age, duration };
+    visual.life = Math.max(visual.life, visual.age + duration);
+  }
+
+  private tickWindWave(): void {
+    const red = this.redWave;
+    const head = red?.visual.waveHead;
+    if (red === undefined || head === undefined || red.visual.age === 0) return;
+    const { visual, endX, damage } = red;
+    const { facing, color, enhanced } = visual;
+    const nextX = toward(head.x, endX, GOJO_RED_WAVE_SPEED);
+    const radius = enhanced === true ? 43 : 33;
+    const track = { x: Math.min(head.x, nextX) - 15, y: head.y - radius, w: Math.abs(nextX - head.x) + 30, h: radius * 2 };
+    let first: EnemyUnit | undefined;
+    let firstEdge = Infinity;
+    for (const target of this.units) {
+      if (target.hp <= 0) continue;
+      const box = enemyBox(target);
+      if (!intersects(track, box)) continue;
+      const edge = facing === 1 ? box.x : -(box.x + box.w);
+      if (edge >= firstEdge) continue;
+      first = target;
+      firstEdge = edge;
+    }
+    if (first === undefined && nextX !== endX) {
+      head.x = nextX;
+      return;
+    }
+    if (first !== undefined) {
+      this.beginWaveContact(visual, first.x, Math.max(head.y, first.y - CURSES[first.kind].height * 0.58), GOJO_RED_CONTACT_FRAMES);
+      const splash = around(first.x, head.y - radius - 15, enhanced === true ? 92 : 65, radius * 2 + 30);
+      for (const target of this.units) {
+        if (target.hp <= 0 || (target.id !== first.id && !intersects(splash, enemyBox(target)))) continue;
+        const strength = target.id === first.id ? damage : damage * 0.76;
+        this.hitEnemy(target, strength * 0.52, color, 0, 18, {
+          source: 'skill',
+          power: enhanced === true ? 'heavy' : 'medium',
+          direction: facing,
+          skillId: 'gojo-red',
+        });
+        this.knockDown(target, facing, GOJO_RED_CONTACT_FRAMES, enhanced === true ? 9.2 : 7.4);
+        if (target.hp > 0) {
+          target.windDamage = { damage: strength * 0.16, direction: facing, color, next: this.state.frame + GOJO_RED_PULSE_INTERVAL, remaining: 3 };
+        }
+      }
+    }
+    delete visual.waveHead;
+    visual.life = visual.age + (first === undefined ? 5 : GOJO_RED_CONTACT_FRAMES);
+    this.redWave = undefined;
+  }
+
+  private tickFlameWave(): void {
+    const flame = this.purpleWave;
+    if (flame === undefined || flame.visual.age === 0) return;
+    if (flame.contact !== undefined) {
+      this.tickPurpleContact(flame, flame.contact);
+      return;
+    }
+    if (flame.missAge !== undefined) {
+      const clear = ++flame.missAge / GOJO_PURPLE_SCAR_FADE;
+      if (flame.visual.waveGround !== undefined) flame.visual.waveGround.clear = clear;
+      if (clear > 0.22) delete flame.visual.waveHead;
+      if (clear >= 1) this.purpleWave = undefined;
+      return;
+    }
+    const head = flame.visual.waveHead;
+    if (head === undefined) return;
+    const { visual, endX, damage } = flame;
+    const { facing, color } = visual;
+    const startX = visual.age === 1 ? (facing === 1 ? visual.x : visual.x + visual.w) : head.x;
+    const nextX = toward(head.x, endX, GOJO_PURPLE_WAVE_SPEED);
+    const radius = 48;
+    const track = {
+      x: Math.min(startX, nextX) - radius,
+      y: head.y - radius,
+      w: Math.abs(nextX - startX) + radius * 2,
+      h: radius * 2,
+    };
+    const target = this.units
+      .filter((enemy) => enemy.hp > 0 && (enemy.x - startX) * facing >= -8 && intersects(track, enemyBox(enemy)))
+      .sort((a, b) => (a.x - b.x) * facing)[0];
+    if (target !== undefined) {
+      const { x, y } = target;
+      const push = this.isBoss(target) ? 61 : 94;
+      const contactY = Math.min(head.y + 14, y - 35);
+      this.beginWaveContact(visual, x, contactY, GOJO_PURPLE_CONTACT_FRAMES);
+      flame.contact = { target, x, y: contactY, pushTo: clamp(x + facing * push, LEFT, ENEMY_RIGHT), age: 0 };
+      this.hitEnemy(target, damage * 0.45, color, 0, GOJO_PURPLE_BURST_FRAME, {
+        source: 'skill',
+        power: 'heavy',
+        direction: facing,
+        skillId: 'gojo-purple',
+        penetrate: true,
+      });
+      target.stun = Math.max(target.stun, GOJO_PURPLE_BURST_FRAME);
+      this.cues.push({ kind: 'technique', cue: 'purple-impact' });
+      if (visual.waveGround !== undefined) visual.waveGround.endX = x;
+      delete visual.waveHead;
+      return;
+    }
+    head.x = nextX;
+    if (visual.waveGround !== undefined) visual.waveGround.endX = nextX;
+    if (nextX === endX) {
+      flame.missAge = 0;
+      visual.life = visual.age + GOJO_PURPLE_SCAR_FADE;
+    }
+  }
+
+  private tickPurpleContact(flame: PurpleWave, contact: PurpleContact): void {
+    const { target, x, y, pushTo } = contact;
+    const age = ++contact.age;
+    const { visual, damage } = flame;
+    const hit = { source: 'skill', direction: visual.facing, skillId: 'gojo-purple', penetrate: true } as const;
+    const wave = visual.waveContact;
+    if (wave === undefined) return;
+    const push = 1 - (1 - Math.min(1, age / 21)) ** 2.5;
+    if (age <= 21 && target.hp > 0) target.x = x + (pushTo - x) * push;
+    if (age <= GOJO_PURPLE_BURST_FRAME) {
+      wave.x = target.hp > 0 ? target.x : x + (pushTo - x) * push;
+      wave.y = target.hp > 0 ? Math.min(y, target.y - 35) : y;
+    }
+    const ground = visual.waveGround;
+    if (ground !== undefined) {
+      if (age <= 21) ground.endX = wave.x;
+      ground.clear = clamp((age - 8) / (GOJO_PURPLE_CONTACT_FRAMES - 12), 0, 1);
+    }
+    if (age === GOJO_PURPLE_BURST_FRAME) {
+      this.cues.push({ kind: 'technique', cue: 'purple-burst' });
+      if (target.hp > 0) this.hitEnemy(target, damage * 0.25, visual.color, visual.facing * 13, 12, { ...hit, power: 'medium' });
+      const splash = around(wave.x, wave.y - 50, 106, 124);
+      for (const enemy of this.units) {
+        if (enemy.id === target.id || enemy.hp <= 0 || !intersects(splash, enemyBox(enemy))) continue;
+        this.hitEnemy(enemy, damage * 0.18, visual.color, visual.facing * 9, 8, { ...hit, power: 'light' });
+      }
+    } else if (target.hp > 0 && age < GOJO_PURPLE_BURST_FRAME && age % GOJO_PURPLE_PULSE_INTERVAL === 0) {
+      this.hitEnemy(target, damage * 0.1, visual.color, 0, 7, { ...hit, power: 'light', periodic: true });
+      target.stun = Math.max(target.stun, GOJO_PURPLE_BURST_FRAME - age);
+    }
+    if (age >= GOJO_PURPLE_CONTACT_FRAMES) this.purpleWave = undefined;
+  }
+
+  private beginFollowThrough(area: Box, skill: Skill, facing: Facing, push: number, stun: number): void {
+    const opening = Math.round(skill.damage * 0.62);
+    this.hitArea(area, opening, skill.color, push * 0.22, 12, { power: 'medium', source: 'skill', direction: facing, skillId: skill.id });
+    this.followThroughs.push({ frame: this.state.frame + (skill.kind === 'dash' ? 8 : 6), area, skill, amount: skill.damage - opening, push, stun, facing });
+  }
+
+  private tickFollowThroughs(): void {
+    if (this.followThroughs.length === 0) return;
+    this.followThroughs = this.followThroughs.filter(({ frame, area, skill, amount, push, stun, facing }) => {
+      if (this.state.frame < frame) return true;
+      this.hitArea(area, amount, skill.color, push * 0.78, stun, { power: 'medium', source: 'skill', direction: facing, skillId: skill.id });
+      this.effect({ ...area, kind: 'burst', echo: true, color: skill.color, facing, skillId: skill.id, progress: 0 }, 15);
+      return false;
+    });
+  }
+
+  private summon(skill: Skill, kind: SummonKind, scale = 1): void {
+    const { player } = this.state;
+    const motion = summonMotion[kind];
+    const flying = kind === 'nue';
+    this.companions.push({
+      id: this.nextId++,
+      kind,
+      x: clamp(player.x + player.facing * 54, LEFT, RIGHT),
+      y: player.y - (flying ? 122 : 0),
+      facing: player.facing,
+      age: 0,
+      life: motion.life,
+      damage: skill.damage * scale,
+      color: skill.color,
+      range: skill.range,
+      interval: motion.interval,
+      skillId: skill.id,
+      moving: false,
+    });
+  }
+
+  private tickCompanions(): void {
+    const { player } = this.state;
+    for (const ally of this.companions) {
+      const nearest = this.units.reduce<EnemyUnit | null>(
+        (best, unit) => (unit.hp > 0 && Math.abs(unit.x - ally.x) < (best === null ? Infinity : Math.abs(best.x - ally.x)) ? unit : best),
+        null,
+      );
+      const targetX = nearest?.x ?? player.x + player.facing * 50;
+      ally.facing = facingOf(targetX - ally.x);
+      const speed = ally.kind === 'elephant' ? 3.4 : ally.kind === 'nue' ? 9.4 : 6.8;
+      const cling = ally.kind === 'rika' && Math.abs(targetX - player.x) > 250;
+      const nextX = toward(ally.x, cling ? player.x : targetX, speed);
+      ally.moving = Math.abs(nextX - ally.x) > 0.3;
+      ally.x = nextX;
+      const airborne = ally.kind === 'nue' ? 112 : 0;
+      ally.y = toward(ally.y, FLOOR - airborne, 4.5);
+      const shouldStrike = ally.age > 0 && ally.age % ally.interval === 0;
+      if (shouldStrike) {
+        const range = Math.max(64, Math.min(ally.range * 0.48, 202));
+        const area = around(ally.x, FLOOR - 172, range, 178);
+        const push = ally.kind === 'elephant' ? ally.facing * 47 : ally.kind === 'toad' ? 0 : ally.facing * 9;
+        const stun = ally.kind === 'rabbits' ? 30 : ally.kind === 'serpent' ? 42 : 13;
+        this.hitArea(area, ally.damage, ally.color, push, stun, {
+          power: 'medium',
+          source: 'summon',
+          direction: ally.facing,
+          skillId: ally.skillId,
+        });
+        if (ally.kind === 'toad' && nearest !== null && Math.abs(nearest.x - ally.x) < range) {
+          nearest.x = clamp(toward(nearest.x, player.x, 54), LEFT, RIGHT);
+        }
+        this.effect(
+          {
+            ...area,
+            kind: 'impact',
+            summon: ally.kind,
+            color: ally.color,
+            progress: 0,
+            facing: ally.facing,
+          },
+          15,
+        );
+      }
+      ally.age++;
+    }
+    this.companions = this.companions.filter((ally) => ally.age < ally.life);
+  }
+
+  private tickDomain(field: Extract<Field, { kind: 'domain' }>): void {
+    const shape = gojoDomainSize(field.radius, field.age);
+    for (const target of this.units) {
+      if (target.hp <= 0 || !gojoDomainTouches(shape, field.x, field.y, enemyBox(target))) continue;
+      const next = field.pulses.get(target.id);
+      if (next !== undefined && field.age < next) continue;
+      field.pulses.set(target.id, field.age + 18);
+      const opening = next === undefined && field.age < 24;
+      this.hitEnemy(target, field.damage, field.color, 0, opening ? 55 : 14, {
+        power: opening ? 'heavy' : 'light',
+        source: 'skill',
+        direction: facingOf(target.x - field.x),
+        skillId: field.skillId,
+        penetrate: true,
+      });
+    }
+  }
+
+  private tickFields(): void {
+    for (const field of this.fields) {
+      if (field.kind === 'domain') {
+        this.tickDomain(field);
+        field.age++;
+        continue;
+      }
+      const area = around(field.x, field.y - 150, field.radius, 165);
+      const global = field.skillId === 'gojo-blue';
+      const pull = field.kind === 'pull';
+      const pulse = field.age % (pull ? 14 : 29) === 0;
+      for (const target of this.units) {
+        if (target.hp <= 0 || (!global && !intersects(area, enemyBox(target)))) continue;
+        if (pull && (global || !this.isBoss(target))) {
+          target.x = toward(target.x, field.x, global ? Math.max(5.5, Math.abs(target.x - field.x) * 0.115) : 4.8);
+        }
+        if (pulse) {
+          this.hitEnemy(target, field.damage * (pull ? 0.26 : 0.34), field.color, 0, 10, {
+            power: 'light',
+            source: 'skill',
+            direction: facingOf(target.x - field.x),
+            skillId: field.skillId,
+          });
+        }
+        if (global && (target.hp <= 0 || field.age === field.life - 1) && target.knockdown === undefined) {
+          this.knockDown(target, field.facing, 62, 8);
+        }
+      }
+      field.age++;
+    }
+    this.fields = this.fields.filter((field) => field.age < field.life);
+  }
+
+  private hitArea(area: Box, amount: number, color: string, push: number, stun: number, hit: HitDetails): void {
+    for (const target of this.units) {
+      if (target.hp > 0 && intersects(area, enemyBox(target))) this.hitEnemy(target, amount, color, push, stun, hit);
+    }
+  }
+
+  private hitEnemy(target: EnemyUnit, amount: number, color: string, push: number, stun: number, hit: HitDetails): void {
+    const contactX = target.x;
+    const boss = this.isBoss(target);
+    const recovering = boss && target.pose === 'recover' && target.move !== null;
+    const recoveryBonus = recovering ? Math.max(hit.source === 'normal' ? 0.25 : 0, CURSES[target.kind].recoveryBonus ?? 0) : 0;
+    const technique = hit.source === 'skill' || hit.source === 'summon';
+    const output = technique ? TECHNIQUE_DAMAGE_SCALE * (1 + this.upgradeRank('output') * 0.12) : 1;
+    const rate = hit.rupture === true ? 1 : (this.state.frame < this.buffUntil ? 1.3 : 1) * (1 + recoveryBonus) * output;
+    const damage = amount === 0 ? 0 : Math.max(1, Math.round(amount * rate));
+    target.hp = Math.max(0, target.hp - damage);
+    const interrupt = !boss || hit.penetrate === true || stun >= 100 || (target.pose === 'recover' && recoveryBonus === 0);
+    if (interrupt) {
+      target.stun = Math.max(target.stun, boss && hit.penetrate !== true ? Math.floor(stun * 0.36) : stun);
+      target.move = null;
+      target.pose = 'hurt';
+      target.timer = 0;
+      delete target.attackProgress;
+      target.delay = Math.max(target.delay, 7);
+    }
+    const resistance = !boss || hit.penetrate === true ? 1 : hit.launch === undefined ? 0.19 : 0.09;
+    if (push !== 0 && target.knockdown === undefined) target.x = clamp(target.x + push * resistance, LEFT, ENEMY_RIGHT);
+    if (target.knockdown === undefined && !boss && hit.launch !== undefined && target.hp > 0) {
+      target.launch = { speed: hit.launch.speed, bounced: false };
+      target.vy = -hit.launch.lift;
+    }
+    if (damage > 0) {
+      const targetBox = enemyBox(target);
+      this.registerHit({
+        power: hit.power,
+        source: hit.source,
+        direction: hit.direction,
+        ...(hit.skillId === undefined ? {} : { skillId: hit.skillId }),
+        ...(hit.periodic === true ? { periodic: true } : {}),
+        x: contactX,
+        y: targetBox.y + targetBox.h * 0.42,
+        outgoing: true,
+        amount: damage,
+        targetId: target.id,
+        targetKind: target.kind,
+      });
+      this.effect(
+        {
+          x: contactX - 23,
+          y: targetBox.y + targetBox.h * 0.3,
+          w: 46,
+          h: 44,
+          kind: 'impact',
+          color,
+          facing: hit.direction,
+          progress: 0,
+          amount: damage,
+        },
+        target.hp === 0 ? 29 : 20,
+      );
+      if (target.hp === 0) this.recordEndlessDefeat(target, boss, hit.rupture === true);
+    }
+    if (target.hp > 0 && boss && target.phase === 1 && target.hp <= target.maxHp * BOSS_SECOND_PHASE_HP) {
+      this.cues.push({ kind: 'bossPhase' });
+      target.phase = 2;
+      target.stun = 0;
+      target.move = null;
+      target.delay = BOSS_SECOND_PHASE_DELAY;
+      target.sequence = 0;
+      target.pose = 'recover';
+      delete target.attackProgress;
+      this.show(`${this.state.endless === undefined ? this.stage.bossName : CURSES[target.kind].name} · 第二阶段`, 125);
+      this.effect(
+        {
+          ...around(target.x, target.y - 140, 101, 147),
+          kind: 'burst',
+          color: this.state.endless === undefined ? this.stage.color : CURSES[target.kind].color,
+          progress: 0,
+          facing: target.facing,
+        },
+        35,
+      );
+    }
+  }
+
+  private registerHit(hit: Omit<BattleHit, 'sequence' | 'frame'>): void {
+    this.hits.push({ ...hit, sequence: ++this.hitSequence, frame: this.state.frame });
+  }
+
+  private isBoss(unit: Enemy): boolean {
+    return this.state.endless === undefined ? this.state.room === 1 && unit.kind === this.stage.boss : unit.kind === this.state.endless.boss;
+  }
+
+  private upgradeRank(id: UpgradeId): number {
+    return this.state.endless?.upgrades[id] ?? 0;
+  }
+
+  private skillCooldown(skill: Skill): number {
+    return endlessSkillCooldown(skill.cooldown, this.upgradeRank('refinement'));
+  }
+
+  private recordEndlessDefeat(target: EnemyUnit, boss: boolean, ruptured: boolean): void {
+    const { endless, player, phase } = this.state;
+    if (endless === undefined || phase !== 'fight') return;
+    endless.kills++;
+    endless.score += boss ? 700 : 100;
+    player.hp = Math.min(player.maxHp, player.hp + 3 * this.upgradeRank('reverse'));
+    const rupture = this.upgradeRank('rupture');
+    if (ruptured || rupture === 0) return;
+    const region = around(target.x, target.y - 147, 96, 155);
+    const color = '#e168b9';
+    const direction = facingOf(target.x - player.x);
+    this.effect({ ...region, color, facing: direction, kind: 'burst', progress: 0 }, 24);
+    this.hitArea(region, 14 * rupture, color, 0, 7, { power: 'medium', source: 'skill', direction, rupture: true });
+  }
+
+  private prepareEndlessWave(wave: number): void {
+    this.spawnIn = wave === 1 ? 42 : 56;
+    this.state.wavesRemaining = 1;
+    this.show(`第 ${String(wave)} 波即将来袭`, this.spawnIn);
+    this.saveCheckpoint();
+  }
+
+  private saveCheckpoint(): void {
+    const { config, endless, frame, phase, player } = this.state;
+    if (this.onCheckpoint === undefined || endless === undefined || this.endlessRandom === undefined || phase !== 'fight') return;
+    this.onCheckpoint({
+      version: 1,
+      heroId: config.heroId,
+      stageId: config.stageId,
+      loadout: config.loadout.map(({ id }) => id),
+      randomState: this.endlessRandom.snapshot(),
+      wave: endless.wave,
+      choices: [...endless.choices],
+      upgrades: { ...endless.upgrades },
+      kills: endless.kills,
+      score: endless.score,
+      frame,
+      hp: player.hp,
+      energy: player.energy,
+      cooldowns: [...player.cooldowns],
+      x: player.x,
+      facing: player.facing,
+    });
+  }
+
+  private nextEndlessWave(): void {
+    const { endless } = this.state;
+    if (endless === undefined) return;
+    endless.wave++;
+    endless.boss = null;
+    endless.choices = [];
+    this.prepareEndlessWave(endless.wave);
+  }
+
+  private updateEndless(): void {
+    const { endless, player } = this.state;
+    const random = this.endlessRandom;
+    if (endless === undefined || random === undefined) return;
+    const { wave } = endless;
+    if (this.spawnIn > 0) {
+      if (--this.spawnIn === 0) this.spawnEndlessWave(wave, random);
+      return;
+    }
+    if (endless.cleared < wave) {
+      const bossCleared = endless.boss !== null;
+      endless.cleared = wave;
+      endless.score += 60 + 40 * wave;
+      this.cues.push({ kind: 'reward' });
+      player.hp = Math.min(player.maxHp, player.hp + (bossCleared ? Math.ceil(player.maxHp * 0.2) : 6));
+      player.energy = Math.min(MAX_CE, player.energy + (bossCleared ? 14 : 4));
+      const fade = this.visuals.reduce(
+        (remaining, effect) => (isLimitlessSkill(effect.skillId) ? Math.max(remaining, effect.life - effect.age) : remaining),
+        8,
+      );
+      this.endlessRewardAt = Math.max(this.state.frame + fade, this.cinematicUntil);
+    }
+    if (this.state.frame < this.endlessRewardAt || player.movement?.kind === 'blue-land') return;
+    endless.choices = offersUpgrade(wave) ? rollUpgrades(endless.upgrades, wave, random) : [];
+    if (endless.choices.length === 0) {
+      this.nextEndlessWave();
+      return;
+    }
+    this.cast = null;
+    this.holdFrames = 0;
+    this.jumpBuffer = 0;
+    this.show('试炼清场 · 选择一项强化', 1);
+    this.saveCheckpoint();
+  }
+
+  private spawnEndlessWave(wave: number, random: () => number): void {
+    const { endless, player } = this.state;
+    if (endless === undefined) return;
+    const { boss, enemies, healthScale, damageScale } = endlessEncounter(wave, random);
+    this.endlessHealthScale = healthScale;
+    this.endlessDamageScale = damageScale;
+    endless.boss = boss;
+    this.state.wavesRemaining = 0;
+    for (const [index, kind] of enemies.entries()) {
+      const offset = (kind === boss ? 244 : 186) + index * 39;
+      const facing = (index + wave) % 2 === 0 ? 1 : -1;
+      const min = LEFT + 54;
+      const max = GATE - 110;
+      const ahead = player.x + offset * facing;
+      const spawnX = ahead < min || ahead > max ? player.x - offset * facing : ahead;
+      this.spawn(kind, clamp(spawnX, min, max));
+    }
+    const label = `第 ${String(wave)} 波`;
+    this.show(boss === null ? label : `${label} · ${CURSES[boss].name}`, 98);
+  }
+
+  private updateFight(): void {
+    const state = this.state;
+    const hazards: Hazard[] = [];
+    for (const unit of this.units) if (unit.hp > 0) this.tickEnemy(unit, hazards);
+    if (state.endless !== undefined && !this.units.some((unit) => unit.hp > 0)) this.projectiles = [];
+    else this.tickProjectiles(hazards);
+    for (const unit of this.units) {
+      if (unit.hp > 0 || unit.knockdown === undefined) continue;
+      this.knockedOut.push({ actor: unit, start: state.frame });
+    }
+    this.units = this.units.filter((unit) => unit.hp > 0);
+    state.hazards = hazards;
+    if (this.units.length > 0 || state.phase !== 'fight') return;
+    if (state.endless !== undefined) {
+      this.updateEndless();
+      return;
+    }
+    if (state.room === 0 && this.mobWave < this.stage.waves.length) {
+      this.spawnIn--;
+      if (this.spawnIn === 0) this.spawnWave();
+      return;
+    }
+    if (state.room === 1 && this.mobWave === 0) {
+      this.spawnIn--;
+      if (this.spawnIn === 0) this.spawnWave();
+      return;
+    }
+    if (this.pendingGate === 0) this.pendingGate = state.frame + 33;
+    if (state.frame >= this.pendingGate) {
+      state.phase = 'gate';
+      this.cues.push({ kind: 'gate' });
+      state.hazards = [];
+      this.projectiles = [];
+      this.show(state.room === 0 ? '结界解除 · 从右侧进入首领区' : '祓除成功 · 向右离开结界', 170);
+      this.effect(
+        {
+          x: GATE - 20,
+          y: FLOOR - 132,
+          w: 46,
+          h: 134,
+          kind: 'gate',
+          color: this.stage.color,
+          progress: 0,
+          facing: 1,
+        },
+        61,
+      );
+    }
+  }
+
+  private spawnWave(): void {
+    const { player, room } = this.state;
+    const targets = room === 1 ? [this.stage.boss] : (this.stage.waves[this.mobWave] ?? []);
+    this.mobWave++;
+    this.pendingGate = 0;
+    this.spawnIn = 48;
+    this.state.wavesRemaining = room === 0 ? Math.max(0, this.stage.waves.length - this.mobWave) : 0;
+    for (const [index, kind] of targets.entries()) {
+      const offset = 230 + index * 143;
+      const direction = player.x > 1200 && index % 2 === 0 ? -1 : 1;
+      this.spawn(kind, room === 1 ? 1160 : clamp(player.x + direction * offset, LEFT + index * 37, GATE - 130 - index * 93));
+    }
+    if (room === 1) this.show(this.stage.bossName, 112);
+  }
+
+  private spawn(kind: EnemyKind, x: number): void {
+    const stats = CURSES[kind];
+    const rank = ['school', 'kyoto', 'shibuya', 'culling', 'shrine'].indexOf(this.state.config.stageId);
+    const scale = this.state.endless === undefined ? (kind === this.stage.boss ? 1 : 1 + rank * 0.15) : this.endlessHealthScale;
+    const health = Math.round(stats.hp * scale);
+    this.units.push({
+      id: this.nextId++,
+      kind,
+      x,
+      y: FLOOR,
+      facing: facingOf(this.state.player.x - x),
+      hp: health,
+      maxHp: health,
+      vx: 0,
+      vy: 0,
+      pose: 'move',
+      timer: 0,
+      phase: 1,
+      stun: 0,
+      delay: 18,
+      sequence: 0,
+      move: null,
+      launch: null,
+    });
+  }
+
+  private passGate(): void {
+    const state = this.state;
+    if (state.room === 1) {
+      state.phase = 'won';
+      return;
+    }
+    state.room = 1;
+    state.phase = 'fight';
+    state.platforms = [];
+    state.cameraX = 0;
+    state.player.x = 105;
+    state.player.y = FLOOR;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.grounded = true;
+    state.player.facing = 1;
+    state.player.pose = null;
+    delete state.player.movement;
+    state.hazards = [];
+    delete state.bossCue;
+    this.visuals = [];
+    this.followThroughs = [];
+    this.fields = [];
+    this.companions = [];
+    this.units = [];
+    this.knockedOut = [];
+    delete state.knockedOut;
+    this.projectiles = [];
+    this.cast = null;
+    this.dashFrames = 0;
+    this.blueLinkUntil = 0;
+    this.blueWave = undefined;
+    this.redWave = undefined;
+    this.purpleWave = undefined;
+    this.purpleFollowUp = false;
+    this.automaticPurple = false;
+    this.mobWave = 0;
+    this.pendingGate = 0;
+    this.spawnIn = 36;
+    this.show('首领战 · 注意地面的咒力预兆。', 120);
+  }
+
+  private tickEnemy(unit: EnemyUnit, hazards: Hazard[]): void {
+    const { player } = this.state;
+    unit.timer++;
+    const priorVelocity = unit.vx;
+    unit.vx = 0;
+    this.tickWindDamage(unit);
+    if (unit.hp <= 0) return;
+    if (unit.knockdown !== undefined && unit.knockdownPath !== undefined) {
+      const { direction, duration, age } = unit.knockdown;
+      const pose = knockdownPose(direction, age + 1, duration);
+      const position = knockdownPosition(unit.knockdownPath, pose, unit.x);
+      unit.vx = position.x - unit.x;
+      unit.vy = position.y - unit.y;
+      unit.x = position.x;
+      unit.y = position.y;
+      unit.pose = 'hurt';
+      unit.stun = Math.max(0, unit.stun - 1);
+      if (pose.age < pose.duration) {
+        unit.knockdown = pose;
+      } else {
+        delete unit.knockdown;
+        delete unit.knockdownPath;
+        unit.pose = 'move';
+      }
+      return;
+    }
+    if (unit.launch) {
+      this.tickEnemyLaunch(unit, unit.launch);
+      return;
+    }
+    if (unit.stun > 0) {
+      unit.stun--;
+      return;
+    }
+    if (unit.move !== null) {
+      this.tickStrike(unit, unit.move, hazards);
+      return;
+    }
+    const stats = CURSES[unit.kind];
+    const dx = player.x - unit.x;
+    const range = stats.reach;
+    const boss = this.isBoss(unit);
+    const { cameraX } = this.state;
+    const visible = unit.x >= cameraX + 16 && unit.x <= cameraX + VIEW - 16;
+    const opening = boss && unit.sequence === 0;
+    const castReach = opening && visible && isBossTechniqueSource(unit.kind) ? Math.max(range, bossOpeningReach[unit.kind]) : range;
+    if (!boss || Math.abs(dx) > Math.max(12, stats.width * 0.18)) unit.facing = facingOf(dx);
+    unit.pose = 'move';
+    delete unit.attackProgress;
+    if (unit.delay > 0) unit.delay--;
+    if (Math.abs(dx) <= castReach && unit.delay === 0) {
+      this.beginStrike(unit);
+      return;
+    }
+    const limit = range * (boss && Math.abs(priorVelocity) > 0.18 ? 0.74 : 0.78);
+    const pace = Math.abs(dx) > limit ? ((unit.facing * stats.speed) / 60) * (unit.phase === 2 ? 1.16 : 1) : 0;
+    const previous = unit.x;
+    unit.x = clamp(previous + (boss ? toward(priorVelocity, pace, 0.16) : pace), LEFT, Math.max(previous, GATE - 105));
+    unit.vx = unit.x - previous;
+  }
+
+  private knockDown(unit: EnemyUnit, direction: Facing, duration: number, speed: number): void {
+    unit.move = null;
+    unit.pose = 'hurt';
+    unit.timer = 0;
+    delete unit.attackProgress;
+    unit.facing = direction === 1 ? -1 : 1;
+    unit.knockdown = knockdownPose(direction, 0, duration);
+    unit.knockdownPath = knockdownPath(unit.y, speed, this.isBoss(unit));
+    unit.launch = null;
+    unit.vy = 0;
+  }
+
+  private tickKnockedOut(): void {
+    if (this.knockedOut.length === 0) return;
+    this.knockedOut = this.knockedOut.filter(({ start }) => this.state.frame - start < 43);
+    for (const { actor } of this.knockedOut) {
+      if (actor.knockdown === undefined || actor.knockdownPath === undefined) continue;
+      const pose = knockdownPose(actor.knockdown.direction, actor.knockdown.age + 1, Number.POSITIVE_INFINITY);
+      const { x, y } = knockdownPosition(actor.knockdownPath, pose, actor.x);
+      actor.knockdown = pose;
+      actor.x = x;
+      actor.y = y;
+    }
+  }
+
+  private publishKnockedOut(): void {
+    if (this.knockedOut.length === 0) {
+      delete this.state.knockedOut;
+      return;
+    }
+    this.state.knockedOut = this.knockedOut.map(({ actor, start }) => ({ actor, age: this.state.frame - start }));
+  }
+
+  private tickWindDamage(unit: EnemyUnit): void {
+    const wind = unit.windDamage;
+    if (wind === undefined || this.state.frame < wind.next) return;
+    wind.next += GOJO_RED_PULSE_INTERVAL;
+    if (--wind.remaining === 0) delete unit.windDamage;
+    this.hitEnemy(unit, wind.damage, wind.color, 0, 0, { source: 'skill', power: 'light', direction: wind.direction, skillId: 'gojo-red', periodic: true });
+    if (unit.knockdown !== undefined) unit.pose = 'hurt';
+  }
+
+  private tickEnemyLaunch(unit: EnemyUnit, launch: NonNullable<EnemyUnit['launch']>): void {
+    unit.vx = launch.speed;
+    unit.x = clamp(unit.x + unit.vx, LEFT, ENEMY_RIGHT);
+    unit.y += unit.vy;
+    unit.vy += 0.82;
+    launch.speed *= 0.91;
+    if (unit.y < FLOOR || unit.vy <= 0) return;
+    unit.y = FLOOR;
+    if (!launch.bounced) {
+      launch.bounced = true;
+      launch.speed *= 0.35;
+      unit.vy = -3.6;
+      return;
+    }
+    unit.launch = null;
+    unit.vy = 0;
+    unit.vx = 0;
+    unit.stun = Math.min(unit.stun, 6);
+  }
+
+  private tickStrike(unit: EnemyUnit, move: Strike, hazards: Hazard[]): void {
+    const { player } = this.state;
+    const at = ++move.elapsed - move.warning;
+    unit.pose = at <= 0 ? 'warn' : at <= move.active ? 'hit' : 'recover';
+    unit.attackProgress = at <= 0 ? move.elapsed / move.warning : at <= move.active ? at / move.active : clamp((at - move.active) / move.recovery, 0, 1);
+    if (at === 1) {
+      this.cues.push({ kind: 'enemyRelease', enemy: unit.kind, enemyId: unit.id, technique: move.technique, warningFrames: move.warning });
+      // An interrupted opener stays next in the sequence until it fires.
+      if (unit.sequence === 0 && this.isBoss(unit)) unit.sequence++;
+      move.cast?.();
+    }
+    if (at > 0 && at <= move.active && move.trail !== undefined) {
+      unit.vx = move.trail * unit.facing;
+      unit.x = clamp(unit.x + unit.vx, LEFT, GATE - 86);
+    }
+    const playerArea = { x: player.x - PLAYER_WIDTH / 2, y: player.y - PLAYER_HEIGHT, w: PLAYER_WIDTH, h: PLAYER_HEIGHT };
+    for (const zone of move.zones) {
+      const activeFrame = at - zone.offset;
+      if (activeFrame > zone.length) {
+        const tail = activeFrame - zone.length;
+        if (tail <= 9 && isBossTechniqueSource(unit.kind)) {
+          hazards.push({ ...zone, active: false, afterglow: true, progress: tail / 9 });
+        }
+        continue;
+      }
+      zone.active = activeFrame > 0;
+      zone.progress = zone.active ? activeFrame / zone.length : move.elapsed / (move.warning + zone.offset);
+      const box = move.trail !== undefined && zone.active && zone.kind === 'slash' ? { ...zone, x: unit.x - 38, w: 76 } : zone;
+      hazards.push({ ...box });
+      if (zone.active && !zone.didHit && intersects(playerArea, box)) {
+        zone.didHit = true;
+        this.damagePlayer(move.damage, false, false, unit.facing, this.isBoss(unit) ? 'heavy' : 'medium');
+      }
+    }
+    if (at > move.active + move.recovery) {
+      unit.move = null;
+      unit.delay = this.isBoss(unit) ? 24 : 19;
+      unit.timer = 0;
+      delete unit.attackProgress;
+    }
+  }
+
+  private zone(area: Box, kind: Hazard['kind'], color: string, offset: number, length: number, unit: EnemyUnit, attack: number): StrikeZone {
+    return {
+      ...area,
+      id: this.nextId++,
+      kind,
+      color,
+      active: false,
+      progress: 0,
+      offset,
+      length,
+      didHit: false,
+      source: unit.kind,
+      facing: unit.facing,
+      attack,
+    };
+  }
+
+  private beginStrike(unit: EnemyUnit): void {
+    const stats = CURSES[unit.kind];
+    const phaseTwo = unit.phase === 2;
+    const boss = this.isBoss(unit);
+    const phaseOpening = unit.sequence === 0 && boss;
+    const entry = this.describeStrike(unit, unit.sequence);
+    const title = boss && entry.technique !== undefined ? bossSignatureNames[entry.technique] : undefined;
+    const warning = title === undefined ? entry.warning : Math.max(entry.warning, 76);
+    if (!phaseOpening) unit.sequence++;
+    unit.pose = 'warn';
+    unit.timer = 0;
+    unit.attackProgress = 0;
+    unit.move = {
+      ...entry,
+      warning,
+      elapsed: 0,
+      damage: Math.round(stats.damage * (phaseTwo ? 1.14 : 1) * this.endlessDamageScale),
+    };
+    if (title !== undefined) this.state.bossCue = { enemyId: unit.id, title, frame: this.state.frame, warning };
+    this.cues.push({ kind: 'enemyWarning', enemy: unit.kind, enemyId: unit.id, technique: entry.technique, warningFrames: warning });
+  }
+
+  private describeStrike(unit: EnemyUnit, serial: number): Omit<Strike, 'elapsed' | 'damage'> {
+    const stats = CURSES[unit.kind];
+    const { player } = this.state;
+    if (isBossTechniqueSource(unit.kind)) {
+      const plan = bossStrikePlan(unit.kind, unit.phase, serial, unit.x, unit.facing, player.x, {
+        floor: FLOOR,
+        left: LEFT,
+        right: GATE - 55,
+      });
+      const zones = plan.zones.map(({ area, kind, color, offset, length, visualOnly }) => {
+        const zone = this.zone(area, kind, color, offset, length, unit, plan.technique);
+        zone.didHit = visualOnly === true;
+        return zone;
+      });
+      const bolt = plan.bolt;
+      const summon = plan.summon;
+      return {
+        technique: plan.technique,
+        warning: plan.warning,
+        active: plan.active,
+        recovery: plan.recovery,
+        zones,
+        cast: () => {
+          if (bolt !== undefined) this.fireBolt(unit, bolt.speed, bolt.width, bolt.color, plan.technique, bolt.life);
+          if (summon === undefined || this.units.filter((actor) => actor.hp > 0).length >= 4) return;
+          if (summon.appearance !== undefined && this.units.some((actor) => actor.hp > 0 && actor.appearance === summon.appearance)) return;
+          this.spawn(summon.kind, summon.x);
+          const spawned = this.units.at(-1);
+          if (spawned !== undefined && summon.appearance !== undefined) spawned.appearance = summon.appearance;
+        },
+      };
+    }
+    const aim = clamp(player.x, LEFT + 46, GATE - 110);
+    const line = (reach: number, height: number, length: number, color = stats.color) =>
+      this.zone(front(unit.x - unit.facing * 16, FLOOR, unit.facing, reach, height), 'slash', color, 0, length, unit, serial);
+    const pillar = (x: number, radius: number, delay = 0, length = 13, color = stats.color) =>
+      this.zone(around(clamp(x, LEFT + radius, GATE - 58 - radius), FLOOR - 150, radius, 158), 'field', color, delay, length, unit, serial);
+    const projectile =
+      (speed: number, width: number, color = stats.color) =>
+      () => {
+        this.fireBolt(unit, speed, width, color, serial);
+      };
+    switch (unit.kind) {
+      case 'crawler':
+        return { warning: 24, active: 8, recovery: 29, zones: [line(77, 55, 8)] };
+      case 'leaper':
+        return { warning: 23, active: 15, recovery: 27, trail: 5.9, zones: [line(180, 78, 15)] };
+      case 'sentry':
+        return { warning: 35, active: 9, recovery: 34, zones: [], cast: projectile(8.1, 30) };
+      case 'brute':
+        return { warning: 35, active: 13, recovery: 43, trail: 5, zones: [line(151, 73, 13)] };
+      case 'shade':
+        return { warning: 31, active: 26, recovery: 29, zones: [line(113, 84, 11), pillar(aim, 39, 14, 12)] };
+    }
+  }
+
+  private fireBolt(unit: EnemyUnit, speed: number, width: number, color: string, attack: number, life = 97): void {
+    this.projectiles.push({
+      id: this.nextId++,
+      x: unit.x + 34 * unit.facing,
+      y: FLOOR - 53,
+      speed: speed * unit.facing,
+      life,
+      damage: Math.round(CURSES[unit.kind].damage * this.endlessDamageScale),
+      color,
+      width,
+      source: unit.kind,
+      attack,
+    });
+  }
+
+  private tickProjectiles(hazards: Hazard[]): void {
+    const { player } = this.state;
+    const playerArea = { x: player.x - PLAYER_WIDTH / 2, y: player.y - PLAYER_HEIGHT, w: PLAYER_WIDTH, h: PLAYER_HEIGHT };
+    for (const shot of this.projectiles) {
+      shot.x += shot.speed;
+      shot.life--;
+      const area = { x: shot.x - shot.width / 2, y: shot.y - 14, w: shot.width, h: 28 };
+      if (intersects(area, playerArea)) {
+        const boss = this.state.endless === undefined ? this.stage.boss : this.state.endless.boss;
+        this.damagePlayer(shot.damage, true, false, facingOf(shot.speed), shot.source === boss ? 'heavy' : 'medium');
+        shot.life = 0;
+      } else {
+        hazards.push({
+          ...area,
+          id: shot.id,
+          kind: 'bolt',
+          color: shot.color,
+          active: true,
+          progress: 1,
+          source: shot.source,
+          facing: facingOf(shot.speed),
+          attack: shot.attack,
+        });
+      }
+    }
+    this.projectiles = this.projectiles.filter((shot) => shot.life > 0 && shot.x > LEFT - 55 && shot.x < RIGHT + 55);
+  }
+
+  private damagePlayer(
+    amount: number,
+    projectile: boolean,
+    ignoreGuard = false,
+    direction: Facing = this.state.player.facing,
+    power: BattleHit['power'] = 'medium',
+  ): void {
+    const state = this.state;
+    const player = state.player;
+    if (player.invulnerable > 0 && !ignoreGuard) return;
+    if (!ignoreGuard && (player.guard > 0 || (projectile && state.config.heroId === 'gojo'))) {
+      this.cues.push({ kind: 'guard' });
+      this.effect(
+        {
+          x: player.x - 42,
+          y: player.y - 90,
+          w: 84,
+          h: 97,
+          kind: 'guard',
+          color: '#8cf5ff',
+          facing: player.facing,
+          progress: 0,
+          label: '无下限',
+        },
+        24,
+      );
+      return;
+    }
+    const ward = ignoreGuard ? 0 : this.upgradeRank('ward');
+    const damage = ward === 0 ? amount : Math.max(1, Math.round((amount * (100 - 9 * ward)) / 100));
+    player.hp = Math.max(0, player.hp - damage);
+    player.invulnerable = 42;
+    if (!ignoreGuard) {
+      this.stun = 11;
+      const pose = player.pose;
+      const holdingBlue = player.hp > 0 && pose?.skill?.id === 'gojo-blue' && pose.frame > pose.startup && pose.frame <= pose.startup + pose.active;
+      if (!holdingBlue) {
+        player.pose = null;
+        delete player.movement;
+      }
+      this.dashFrames = 0;
+      this.purpleFollowUp = false;
+      this.automaticPurple = false;
+    }
+    if (!ignoreGuard)
+      this.registerHit({
+        power,
+        direction,
+        source: 'enemy',
+        x: player.x,
+        y: player.y - 45,
+        outgoing: false,
+        amount: damage,
+      });
+    this.effect(
+      {
+        x: player.x - 34,
+        y: player.y - 77,
+        w: 68,
+        h: 62,
+        kind: 'hurt',
+        color: '#ff4767',
+        facing: player.facing,
+        progress: 0,
+        amount: damage,
+      },
+      22,
+    );
+    if (player.hp <= 0) {
+      state.phase = 'lost';
+      this.onCheckpoint?.(null);
+    }
+  }
+
+  private effect(effect: Omit<Effect, 'id'>, life: number): Visual {
+    const visual = { ...effect, id: this.nextId++, life, age: 0 };
+    this.visuals.push(visual);
+    if (this.visuals.length > 88) this.visuals.splice(0, this.visuals.length - 88);
+    return visual;
+  }
+
+  private tickVisuals(): void {
+    for (const effect of this.visuals) {
+      effect.progress = ++effect.age / effect.life;
+      if (effect.waveContact !== undefined && effect.contact !== undefined) {
+        effect.waveContact.progress = clamp((effect.age - effect.contact.age) / effect.contact.duration, 0, 1);
+      }
+    }
+    this.visuals = this.visuals.filter((effect) => effect.age < effect.life);
+  }
+
+  private publishEffects(): void {
+    const summons: Effect[] = this.companions.map((ally) => ({
+      id: ally.id,
+      x: ally.x - 42,
+      y: ally.y - 79,
+      w: 84,
+      h: 79,
+      kind: 'summon',
+      color: ally.color,
+      summon: ally.kind,
+      facing: ally.facing,
+      progress: ally.age / ally.life,
+      skillId: ally.skillId,
+      summonAnimation: { age: ally.age, motion: companionMotion(ally) },
+    }));
+    this.state.effects = [...this.visuals, ...summons];
+  }
+
+  private show(notice: string, frames: number): void {
+    this.state.notice = notice;
+    this.noticeUntil = this.state.frame + frames;
+  }
+}

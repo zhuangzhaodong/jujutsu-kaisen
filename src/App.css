@@ -1,0 +1,198 @@
+:root {
+  color-scheme: dark;
+  font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --bg: #0b0d19;
+  --panel: #111629;
+  --panel-rich: #171a34;
+  --edge: #333a60;
+  --text: #f5f5ff;
+  --muted: #aab3d0;
+  --accent: #adbaff;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+body {
+  margin: 0;
+  min-width: 300px;
+  background: var(--bg);
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid #b5c6ff;
+  outline-offset: 3px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.jjk-app {
+  min-height: 100dvh;
+  color: var(--text);
+  background: var(--bg);
+}
+.results {
+  min-height: 100dvh;
+  padding: calc(var(--safe-top) + 21px) calc(var(--safe-right) + 24px) calc(var(--safe-bottom) + 18px) calc(var(--safe-left) + 24px);
+}
+.caption {
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+}
+.seal {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  aspect-ratio: 1;
+  flex: none;
+  border: 1px solid currentColor;
+  outline: 1px solid #8391db33;
+  outline-offset: 2px;
+  background: #161d3b;
+  color: #b0beff;
+  border-radius: 10px 3px;
+  box-shadow: inset 0 0 12px #1d2348;
+}
+.seal.small {
+  width: 34px;
+}
+.primary,
+.result-buttons button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 15px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: #171d37;
+  font-weight: 700;
+}
+button.primary {
+  background: linear-gradient(115deg, #6c7cf1, #4f63ce);
+  border-color: #a5b4ff;
+  color: white;
+  box-shadow: 0 4px 22px #394acd55;
+}
+button.primary:hover:not(:disabled) {
+  background: #7787f1;
+}
+.results {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 38%, #362044, transparent 60%), var(--bg);
+}
+.results.victory {
+  background: radial-gradient(ellipse at 50% 38%, #2d377a, transparent 60%), var(--bg);
+}
+.results section {
+  width: min(100%, 450px);
+  display: grid;
+  justify-items: center;
+  gap: 11px;
+  text-align: center;
+  background: #14192cdb;
+  padding: 22px;
+  border: 1px solid #535e9a;
+  border-radius: 18px;
+}
+.results h1 {
+  font-family: 'Songti SC', serif;
+  font-size: clamp(1.9rem, 5vw, 3.4rem);
+}
+.results p {
+  color: var(--muted);
+}
+.result-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.endless-results section {
+  width: min(100%, 510px);
+  gap: 15px;
+  background: #14172aef;
+}
+.endless-result-hero {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+}
+.endless-result-hero img {
+  width: clamp(48px, 8vw, 68px);
+  aspect-ratio: 1;
+  border: 1px solid #b3a5ff70;
+  border-radius: 9px;
+  object-fit: cover;
+  object-position: center 25%;
+}
+.endless-result-hero h1 {
+  line-height: 1.13;
+  margin-block: 2px;
+}
+.endless-result-hero p:last-child {
+  font-size: 0.76rem;
+}
+.endless-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  padding-block: 11px;
+  border-block: 1px solid #aaa0e04f;
+}
+.endless-metrics > div + div {
+  border-left: 1px solid #aaa0e03b;
+}
+.endless-metrics dt,
+.endless-best {
+  color: #d7cee7;
+  font-size: 0.76rem;
+}
+.endless-metrics dd {
+  color: #f2ecff;
+  font-size: clamp(1.12rem, 3vw, 1.55rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.endless-best {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.endless-best svg,
+.endless-best strong {
+  color: #ffda97;
+}
+.endless-results button {
+  min-height: 44px;
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .results {
+    padding-top: calc(var(--safe-top) + 7px);
+    padding-bottom: calc(var(--safe-bottom) + 7px);
+  }
+  .endless-results section {
+    gap: 10px;
+    padding: 13px 18px;
+  }
+  .endless-metrics {
+    padding-block: 8px;
+  }
+}

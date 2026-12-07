@@ -1,0 +1,305 @@
+{
+  "version": 1,
+  "actors": {
+    "crawler": {
+      "file": "crawler.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "leaper": {
+      "file": "leaper.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "sentry": {
+      "file": "sentry.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "brute": {
+      "file": "brute.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "shade": {
+      "file": "shade.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "calamity": {
+      "file": "calamity.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "hanami": {
+      "file": "hanami.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "mahito": {
+      "file": "mahito.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "kenjaku": {
+      "file": "kenjaku.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    },
+    "sukuna": {
+      "file": "sukuna.webp",
+      "scale": 0.5,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 384,
+          "h": 352,
+          "anchorX": 170,
+          "anchorY": 310
+        }
+      ]
+    }
+  }
+}

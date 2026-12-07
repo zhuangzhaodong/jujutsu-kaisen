@@ -1,0 +1,16 @@
+{
+  "navigationBar": {
+    "visible": false,
+    "title": "咒术回战 无尽结界",
+    "backgroundColor": "#0B0D19",
+    "foregroundColor": "#F5F5FF"
+  },
+  "orientation": "landscape",
+  "artifact": {
+    "id": "",
+    "title": "咒术回战 · 无尽结界",
+    "versionDescription": "重做五条悟的苍、赫、茈和无量空处，升级战斗动作、特效和日语配音，支持无尽模式本机续档。",
+    "shareDescription": "选择咒术师，迎战无尽咒灵，用随机强化打出你的术式流派。",
+    "coverImage": "public/cover.png"
+  }
+}
