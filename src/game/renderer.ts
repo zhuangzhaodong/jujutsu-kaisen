@@ -1,6 +1,9 @@
 import { drawContactImpact, drawSkillBackdrop, drawSkillEffect, drawSkillWindup, drawSummonAura } from './skill-effects';
-import { drawBlueFlameTrail } from './lapse-blue-effects';
+import { drawInfinityShield } from './infinity-shield';
+import { drawBlueWarpTrail } from './lapse-blue-effects';
 import { drawLimitlessPalm } from './limitless-effects';
+import { drawLimitlessScreenOverlay } from './limitless-overlay';
+import { GOJO_DOMAIN_BLITZ_END, GOJO_DOMAIN_BLITZ_START } from './gojo-domain-field';
 import { CURSES, HEROES, STAGES } from './data';
 import { drawBossSprite, isBossSprite, preloadBossSprites } from './boss-sprites';
 import { drawBossCutin } from './boss-cutin';
@@ -1823,8 +1826,15 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
     motion = player.movement.kind;
   } else if (pose !== null) {
     const comboIndex = 'combo' in pose && typeof pose.combo === 'number' ? pose.combo : 1;
-    motion = pose.action === 'attack' ? (comboIndex >= 3 ? 'combo3' : comboIndex === 2 ? 'combo2' : 'combo1') : pose.action;
-    artFrame = timingFrame(pose.frame, pose.startup, pose.active, pose.recovery, motion);
+    const domainAge = pose.skill?.id === 'gojo-domain' ? pose.frame - pose.startup : -1;
+    if (domainAge >= GOJO_DOMAIN_BLITZ_START && domainAge < GOJO_DOMAIN_BLITZ_END) {
+      const blitzMotions: readonly ActorMotion[] = ['combo1', 'combo2', 'combo3', 'skill2'];
+      motion = blitzMotions[Math.floor((domainAge - GOJO_DOMAIN_BLITZ_START) / 12) % blitzMotions.length] ?? 'combo2';
+      artFrame = ACTOR_MOTIONS[motion] * 0.52;
+    } else {
+      motion = pose.action === 'attack' ? (comboIndex >= 3 ? 'combo3' : comboIndex === 2 ? 'combo2' : 'combo1') : pose.action;
+      artFrame = timingFrame(pose.frame, pose.startup, pose.active, pose.recovery, motion);
+    }
   } else if (player.invulnerable > 18) {
     motion = 'hurt';
     artFrame = clamp(((42 - player.invulnerable) / 24) * ACTOR_MOTIONS.hurt, 0, ACTOR_MOTIONS.hurt - 1);
@@ -1847,18 +1857,21 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
   const lunge = releaseAge > 0 && releaseAge <= 8 && (pose?.action === 'attack' || pose?.skill?.kind === 'dash' || pose?.skill?.id === 'gojo-red');
   const techniqueStep = moving?.kind === 'backhop';
   const direction = moving?.kind === 'backhop' ? -facing : lunge || player.vx === 0 ? facing : Math.sign(player.vx);
-  if (!reducedMotion && flying !== undefined && flying.frame > 1) {
-    drawBlueFlameTrail(c, x, y, facing, speed, frame);
-    const travel = Math.min(1, (Math.abs(player.vx) + 1) / 13);
-    for (const [offset, opacity] of [
-      [29, 0.13],
-      [15, 0.29],
-    ] as const) {
-      c.save();
-      c.translate(-facing * offset * (0.59 + 0.41 * travel), offset * 0.09);
-      c.globalAlpha *= opacity * (0.38 + 0.62 * travel);
-      heroSprites.draw(c, state, 'blue-flight', 0.85, reducedMotion);
-      c.restore();
+  if (flying !== undefined && flying.frame >= 1) {
+    drawBlueWarpTrail(c, flying.fromX, flying.fromY, x, y, facing, flying.frame / Math.max(1, flying.duration), frame, reducedMotion);
+    if (!reducedMotion) {
+      const dx = x - flying.fromX;
+      const dy = y - flying.fromY;
+      for (const [frac, opacity] of [
+        [0.52, 0.16],
+        [0.24, 0.34],
+      ] as const) {
+        c.save();
+        c.translate(-dx * frac, -dy * frac);
+        c.globalAlpha *= opacity;
+        heroSprites.draw(c, state, 'blue-flight', 0.85, reducedMotion);
+        c.restore();
+      }
     }
   }
   if (!reducedMotion && phase === 'fight' && (techniqueStep || lunge || (config.heroId !== 'gojo' && speed > 250))) {
@@ -1893,7 +1906,9 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
     drawActorFrame(c, config.heroId, fallback, artFrame, props);
   }
   c.restore();
-  if (player.guard > 0) {
+  if (config.heroId === 'gojo') {
+    drawInfinityShield(c, state, reducedMotion);
+  } else if (player.guard > 0) {
     glow(c, x, y - 43, 52, '#5cbdf4', 0.33);
     ring(c, x, y - 46, 35, 48, '#86e5ff', 1.7, -Math.sin(frame * 0.038) * 0.24);
   }
@@ -1952,10 +1967,6 @@ function paintKnockedEnemy(c: CanvasRenderingContext2D, unit: Enemy, reducedMoti
   if (!drawn)
     drawActorFrame(c, appearance, rise && cell === 'idle' ? 'idle' : rise ? 'recover' : 'hurt', 2, { x, y, facing, phase, scale: boss ? 1.19 : 0.82 });
   c.restore();
-}
-
-function isRedWaveContact(fx: Effect): boolean {
-  return fx.skillId === 'gojo-red' && fx.waveContact !== undefined;
 }
 
 function enemy(c: CanvasRenderingContext2D, unit: Enemy, frame: number, reducedMotion: boolean, flash: ActorFlash, amount: number, gaits: BossGaits): void {
@@ -2098,10 +2109,10 @@ export class Renderer {
     c.translate(-camera, 0);
     drawSkillBackdrop(c, state.effects, camera, W, H, reducedMotion);
     drawBossDomainBackdrop(c, state.hazards, reducedMotion);
-    for (const ledge of state.platforms) platform(c, ledge, theme);
+    const inGojoDomain = state.effects.some((fx) => fx.skillId === 'gojo-domain' && fx.progress > 0.04 && fx.progress < 0.84);
+    if (!inGojoDomain) for (const ledge of state.platforms) platform(c, ledge, theme);
     if (state.endless === undefined) hingeGate(c, state.gateX, state.phase === 'gate' || state.phase === 'won', state.frame, theme, state.room);
     for (const area of state.hazards) drawEnemyHazard(c, area, reducedMotion);
-    for (const fx of state.effects) if (isRedWaveContact(fx)) effect(c, fx, reducedMotion);
     this.drawFallen(c, state, reducedMotion);
     for (const unit of state.enemies) {
       drawEnemyAura(c, unit, state.frame, reducedMotion);
@@ -2117,7 +2128,6 @@ export class Renderer {
       });
     }
     for (const fx of state.effects) {
-      if (isRedWaveContact(fx)) continue;
       if (feedback !== undefined && fx.amount !== undefined && (fx.kind === 'impact' || fx.kind === 'hurt')) continue;
       effect(c, fx, reducedMotion);
     }
@@ -2125,6 +2135,7 @@ export class Renderer {
     c.restore();
     if (!reducedMotion) drawSceneLayer(c, stage, 'foreground', camera, state.frame);
     c.restore();
+    drawLimitlessScreenOverlay(c, state, camera, W, H, reducedMotion);
     drawBossCutin(c, state, reducedMotion);
   }
 

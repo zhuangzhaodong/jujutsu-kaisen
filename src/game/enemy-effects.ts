@@ -91,20 +91,33 @@ function warningGround(c: Canvas, hazard: Hazard, progress: number, ink: EnemyIn
 
 function projectile(c: Canvas, hazard: Hazard, source: EnemyKind, facing: Facing, reduced: boolean): void {
   c.translate(hazard.w / 2, -hazard.h / 2 + 3);
-  c.scale(facing, 1);
+  if (hazard.deflected === true) {
+    c.rotate(hazard.angle ?? 0);
+  } else {
+    c.scale(facing, 1);
+  }
   if (source === 'sukuna') {
     orb(c, 0, 0, hazard.w * 0.36, fireInk);
     flaringArrow(c, hazard.w * 1.95, hazard.h * 0.67, fireInk, reduced);
-    return;
+  } else {
+    const ink = palette[source];
+    orb(c, 0, 0, hazard.w * 0.39, ink);
+    ring(c, -2, 0, hazard.w * 0.43, hazard.h * 0.59, 0, TAU, ink.edge, 1.8);
+    shard(c, -hazard.w * 0.37, 0, hazard.w * 0.8, 0, 1.1, ink.core);
+    c.globalAlpha = 0.75;
+    for (let index = 0; index < (reduced ? 1 : 3); index++) {
+      const back = -hazard.w * (0.42 + index * 0.26);
+      shard(c, back, index * 4 - 4, -hazard.w * (1.02 - index * 0.21), index - 1, 0.36, ink.edge);
+    }
   }
-  const ink = palette[source];
-  orb(c, 0, 0, hazard.w * 0.39, ink);
-  ring(c, -2, 0, hazard.w * 0.43, hazard.h * 0.59, 0, TAU, ink.edge, 1.8);
-  shard(c, -hazard.w * 0.37, 0, hazard.w * 0.8, 0, 1.1, ink.core);
-  c.globalAlpha = 0.75;
-  for (let index = 0; index < (reduced ? 1 : 3); index++) {
-    const back = -hazard.w * (0.42 + index * 0.26);
-    shard(c, back, index * 4 - 4, -hazard.w * (1.02 - index * 0.21), index - 1, 0.36, ink.edge);
+  if (hazard.deflected === true) {
+    c.save();
+    if (!reduced) c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.94;
+    ring(c, 0, 0, hazard.w * 0.56, hazard.h * 0.72, 0, TAU, '#8ae8ff', 2.4);
+    shard(c, -hazard.w * 0.35, 0, -hazard.w * 1.45, 0, 0.42, '#9ceeff');
+    shard(c, -hazard.w * 0.22, 0, -hazard.w * 0.95, 0, 0.18, '#ffffff');
+    c.restore();
   }
 }
 

@@ -253,6 +253,11 @@ export function BattleInterface({
                   }}
                 >
                   {cool > 0 && <i aria-hidden="true" />}
+                  {key.length > 0 && (
+                    <kbd className="key-badge" aria-hidden="true">
+                      {key}
+                    </kbd>
+                  )}
                   <Icon size={20} aria-hidden="true" />
                   <span>{cool > 0 ? `${String(Math.ceil(cool / 60))} 秒` : label}</span>
                 </button>

@@ -92,6 +92,8 @@ export const techniqueSounds = {
   'purple-fusion': { effect: 'purpleFusion', volume: 0.68, strength: 2 },
   'purple-impact': { effect: 'purpleImpact', volume: 0.72, strength: 2 },
   'purple-burst': { effect: 'purpleBurst', volume: 0.84, strength: 3 },
+  'domain-slash': { effect: 'blade', volume: 0.56, strength: 2 },
+  'domain-finisher': { effect: 'heavy', volume: 0.88, strength: 3 },
 } as const satisfies Record<TechniqueSoundCue, { effect: EffectCue; volume: number; strength: number }>;
 
 export const enemyHits: Record<EnemyKind, string> = {

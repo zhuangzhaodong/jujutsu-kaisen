@@ -32,11 +32,11 @@ function colorFor(hit: BattleHit): string {
     case 'gojo-blue':
       return '#72c8ff';
     case 'gojo-red':
-      return '#edf8ff';
+      return '#ff425a';
     case 'gojo-purple':
       return '#eb94ff';
     case 'gojo-domain':
-      return '#c4e3ff';
+      return '#dff4ff';
     default:
       return hit.outgoing ? '#ffd6a9' : '#ff809b';
   }
@@ -68,7 +68,7 @@ function limitlessImpact(c: CanvasRenderingContext2D, contact: Contact, age: num
   c.save();
   c.translate(contact.x, contact.y);
   c.scale(contact.size * contact.direction, contact.size);
-  c.globalAlpha = (1 - ageFraction) ** 1.85 * (contact.reduced ? 0.5 : 0.92);
+  c.globalAlpha = (1 - ageFraction) ** 1.85 * (contact.reduced ? 0.5 : 0.94);
   if (contact.skill === 'gojo-blue') {
     const r = 13 + 32 * (1 - ageFraction);
     for (let n = 0; n < 4; n++) {
@@ -77,21 +77,25 @@ function limitlessImpact(c: CanvasRenderingContext2D, contact: Contact, age: num
     }
     ring(c, 0, 0, r * 0.42, r * 0.38, 0, TWO_PI, '#dff9ff', 2);
   } else if (contact.skill === 'gojo-red') {
-    const radius = 18 + 98 * (1 - (1 - ageFraction) ** 1.8);
-    if (ageFraction < 0.48 && !contact.reduced) {
-      const glare = c.createRadialGradient(0, 0, 2, 0, 0, radius * 1.05);
-      glare.addColorStop(0, '#ffffffb8');
-      glare.addColorStop(0.45, '#cce9ff7c');
-      glare.addColorStop(1, '#bceaff00');
+    const radius = 22 + 114 * (1 - (1 - ageFraction) ** 1.9);
+    if (ageFraction < 0.52 && !contact.reduced) {
+      const glare = c.createRadialGradient(0, 0, 2, 0, 0, radius * 1.15);
+      glare.addColorStop(0, '#ffffffe8');
+      glare.addColorStop(0.35, '#ff5c72b8');
+      glare.addColorStop(0.72, '#d80b2650');
+      glare.addColorStop(1, '#7a001400');
       c.save();
-      c.globalAlpha *= (1 - ageFraction / 0.48) * 0.85;
+      c.globalAlpha *= (1 - ageFraction / 0.52) * 0.95;
       c.fillStyle = glare;
-      c.fillRect(-radius * 1.05, -radius * 1.05, radius * 2.1, radius * 2.1);
+      c.fillRect(-radius * 1.15, -radius * 1.15, radius * 2.3, radius * 2.3);
       c.restore();
     }
-    ring(c, 0, 0, radius * 0.85, radius * 0.56, 0, TWO_PI, '#eaf8ff', 2.8 * (1 - ageFraction) + 0.7);
+    ring(c, 0, 0, radius * 0.72, radius * 0.96, 0, TWO_PI, '#ff2640', 4.2 * (1 - ageFraction) + 0.9);
+    ring(c, 0, 0, radius * 0.56, radius * 0.78, 0, TWO_PI, '#ffffff', 2.2 * (1 - ageFraction) + 0.6);
     if (!contact.reduced) {
-      ring(c, -radius * 0.12, 0, radius * 1.1, radius * 0.72, -0.9, 0.9, '#c2e5fa', 2.2 * (1 - ageFraction) + 0.6);
+      shard(c, -8, 0, radius * 1.15, -radius * 0.16, 0.62, '#ff1832');
+      shard(c, -4, 0, radius * 0.88, -radius * 0.12, 0.28, '#ffffff');
+      shard(c, 0, 0, radius * 0.72, radius * 0.32, 0.36, '#ff687c');
     }
   } else if (contact.skill === 'gojo-purple') {
     const r = 1 + ageFraction * 1.25;

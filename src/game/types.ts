@@ -143,6 +143,8 @@ export interface Hazard extends Box {
   facing?: Facing;
   attack?: number;
   afterglow?: true;
+  deflected?: true;
+  angle?: number;
 }
 export interface BattleHit {
   sequence: number;
@@ -159,13 +161,34 @@ export interface BattleHit {
   skillId?: string;
   periodic?: true;
 }
-export type TechniqueSoundCue = 'blue-flight' | 'blue-gather' | 'blue-land' | 'purple-blue' | 'purple-red' | 'purple-fusion' | 'purple-impact' | 'purple-burst';
+export type TechniqueSoundCue =
+  | 'blue-flight'
+  | 'blue-gather'
+  | 'blue-land'
+  | 'purple-blue'
+  | 'purple-red'
+  | 'purple-fusion'
+  | 'purple-impact'
+  | 'purple-burst'
+  | 'domain-slash'
+  | 'domain-finisher';
 export type BattleSoundEvent =
   | { kind: 'cast' | 'release'; pose: Pose }
   | { kind: 'voice'; pose: Pose }
   | { kind: 'technique'; cue: TechniqueSoundCue }
   | { kind: 'enemyWarning' | 'enemyRelease'; enemy: EnemyKind; enemyId: number; technique: number | undefined; warningFrames: number }
   | { kind: 'guard' | 'landing' | 'reward' | 'gate' | 'bossPhase' };
+export interface DomainSlash {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  born: number;
+}
 export interface Effect extends Box {
   id: number;
   kind: 'impact' | 'guard' | 'orb' | 'pull' | 'beam' | 'summon' | 'burst' | 'heal' | 'speech' | 'gate' | 'hurt';
@@ -180,6 +203,8 @@ export interface Effect extends Box {
   waveHead?: { x: number; y: number };
   waveContact?: { x: number; y: number; progress: number };
   waveGround?: { startX: number; endX: number; y: number; clear: number };
+  impactPoint?: { x: number; y: number };
+  domainSlashes?: readonly DomainSlash[];
   echo?: true;
   label?: string;
   amount?: number;

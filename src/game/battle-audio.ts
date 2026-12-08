@@ -230,7 +230,14 @@ export class BattleAudio {
       }
       case 'technique': {
         const { effect, volume, strength } = techniqueSounds[event.cue];
-        const lane: Lane = event.cue === 'purple-burst' ? 'purpleBurst' : 'techniqueDetail';
+        const lane: Lane =
+          event.cue === 'purple-burst'
+            ? 'purpleBurst'
+            : event.cue === 'domain-slash'
+              ? 'motion'
+              : event.cue === 'domain-finisher'
+                ? 'impact'
+                : 'techniqueDetail';
         if (state.phase !== 'lost') this.effect(effect, lane, volume, strength, time);
         return;
       }

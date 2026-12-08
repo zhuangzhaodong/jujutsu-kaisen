@@ -102,10 +102,10 @@ function castFrame(pose: Pose, length: number, phases: PhaseFrames | undefined):
   if (phases === undefined) return frameInPhase(frame, startup + active + recovery, length);
   const skillId = pose.skill?.id;
   if (skillId === 'gojo-red' && length === 9) {
-    // Slow crouch coil (0 -> 1 -> 2), explosive 2-frame punch snap (3 -> 4 -> held 5), smooth recoil settle (6 -> 7 -> 8).
+    // Stage 1 star flash poised (0), Stage 2 air-ring coil (1), Stage 3 outstretched fingertip crimson gather (2), explosive shockwave recoil (3 -> 4 -> 5), smooth settle (6 -> 7 -> 8).
     if (frame <= startup) {
-      if (frame < startup * 0.18) return 0;
-      return frame < startup * 0.56 ? 1 : 2;
+      if (frame < startup * 0.34) return 0;
+      return frame < startup * 0.5 ? 1 : 2;
     }
     if (frame <= startup + active) {
       const a = frame - startup;
@@ -117,7 +117,7 @@ function castFrame(pose: Pose, length: number, phases: PhaseFrames | undefined):
   if (skillId === 'gojo-purple' && length === 9) {
     // Slow deliberate charge (0 -> 1 -> held 2 during voice -> 3 pre-thrust), explosive palm thrust (4 -> 5), slow settle (6 -> 7 -> 8).
     if (frame <= startup) {
-      if (frame < startup * 0.1) return 0;
+      if (frame < startup * 0.16) return 0;
       if (frame < startup * (hollowPurpleChargeFrames.red / GOJO_PURPLE_STARTUP)) return 1;
       return frame < startup * 0.9 ? 2 : 3;
     }
@@ -128,13 +128,14 @@ function castFrame(pose: Pose, length: number, phases: PhaseFrames | undefined):
     return 6 + frameInPhase(frame - startup - active - 1, recovery, 3);
   }
   if (skillId === 'gojo-domain' && length === 8) {
-    // Slow chest draw -> held Infinite Void two-finger seal through voice line -> explosive side palm push -> smooth recovery.
+    // Center singularity chest draw (0) -> iconic Unlimited Void crossed two-finger seal through voice (1 -> 2) -> release & impact finale (3 -> 4) -> dismissal settle (5 -> 6 -> 7).
     if (frame <= startup) {
-      if (frame < startup * 0.2) return 0;
+      if (frame < startup * 0.24) return 0;
       return frame < startup * 0.86 ? 1 : 2;
     }
     if (frame <= startup + active) {
-      return frame - startup <= Math.round(active * 0.62) ? 3 : 4;
+      const a = frame - startup;
+      return a <= 100 ? 3 : 4;
     }
     return 5 + frameInPhase(frame - startup - active - 1, recovery, 3);
   }
