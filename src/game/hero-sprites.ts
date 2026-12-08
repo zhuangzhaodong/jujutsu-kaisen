@@ -100,13 +100,47 @@ function frameInPhase(elapsed: number, duration: number, artFrames: number): num
 function castFrame(pose: Pose, length: number, phases: PhaseFrames | undefined): number {
   const { frame, startup, active, recovery } = pose;
   if (phases === undefined) return frameInPhase(frame, startup + active + recovery, length);
-  if (pose.skill?.id === 'gojo-red' && length === 6 && frame <= startup) return frame < startup * 0.19 ? 0 : 1;
-  if (pose.skill?.id === 'gojo-purple' && length === 6 && frame <= startup) {
-    return frame < startup * (hollowPurpleChargeFrames.fuse / GOJO_PURPLE_STARTUP) ? 0 : 1;
+  const skillId = pose.skill?.id;
+  if (skillId === 'gojo-red' && length === 9) {
+    // Slow crouch coil (0 -> 1 -> 2), explosive 2-frame punch snap (3 -> 4 -> held 5), smooth recoil settle (6 -> 7 -> 8).
+    if (frame <= startup) {
+      if (frame < startup * 0.18) return 0;
+      return frame < startup * 0.56 ? 1 : 2;
+    }
+    if (frame <= startup + active) {
+      const a = frame - startup;
+      if (a <= 2) return 3;
+      return a <= 5 ? 4 : 5;
+    }
+    return 6 + frameInPhase(frame - startup - active - 1, recovery, 3);
+  }
+  if (skillId === 'gojo-purple' && length === 9) {
+    // Slow deliberate charge (0 -> 1 -> held 2 during voice -> 3 pre-thrust), explosive palm thrust (4 -> 5), slow settle (6 -> 7 -> 8).
+    if (frame <= startup) {
+      if (frame < startup * 0.1) return 0;
+      if (frame < startup * (hollowPurpleChargeFrames.red / GOJO_PURPLE_STARTUP)) return 1;
+      return frame < startup * 0.9 ? 2 : 3;
+    }
+    if (frame <= startup + active) {
+      const a = frame - startup;
+      return a <= Math.max(10, Math.round(active * 0.68)) ? 4 : 5;
+    }
+    return 6 + frameInPhase(frame - startup - active - 1, recovery, 3);
+  }
+  if (skillId === 'gojo-domain' && length === 8) {
+    // Slow chest draw -> held Infinite Void two-finger seal through voice line -> explosive side palm push -> smooth recovery.
+    if (frame <= startup) {
+      if (frame < startup * 0.2) return 0;
+      return frame < startup * 0.86 ? 1 : 2;
+    }
+    if (frame <= startup + active) {
+      return frame - startup <= Math.round(active * 0.62) ? 3 : 4;
+    }
+    return 5 + frameInPhase(frame - startup - active - 1, recovery, 3);
   }
   const [windup, strike, aftermath] = phases;
   if (frame <= startup) return frameInPhase(frame - 1, startup, windup);
-  if (frame <= startup + active) return pose.skill?.id === 'gojo-blue' ? windup : windup + frameInPhase(frame - startup - 1, active, strike);
+  if (frame <= startup + active) return skillId === 'gojo-blue' ? windup : windup + frameInPhase(frame - startup - 1, active, strike);
   return windup + strike + frameInPhase(frame - startup - active - 1, recovery, aftermath);
 }
 
