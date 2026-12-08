@@ -87,11 +87,11 @@ export const techniqueSounds = {
   'blue-flight': { effect: 'blueFlight', volume: 0.53, strength: 2 },
   'blue-gather': { effect: 'blueGather', volume: 0.48, strength: 2 },
   'blue-land': { effect: 'blueLand', volume: 0.37, strength: 1 },
-  'purple-blue': { effect: 'purpleBlue', volume: 0.42, strength: 2 },
-  'purple-red': { effect: 'purpleRed', volume: 0.49, strength: 2 },
-  'purple-fusion': { effect: 'purpleFusion', volume: 0.51, strength: 2 },
-  'purple-impact': { effect: 'purpleImpact', volume: 0.6, strength: 2 },
-  'purple-burst': { effect: 'purpleBurst', volume: 0.63, strength: 3 },
+  'purple-blue': { effect: 'purpleBlue', volume: 0.56, strength: 2 },
+  'purple-red': { effect: 'purpleRed', volume: 0.62, strength: 2 },
+  'purple-fusion': { effect: 'purpleFusion', volume: 0.68, strength: 2 },
+  'purple-impact': { effect: 'purpleImpact', volume: 0.72, strength: 2 },
+  'purple-burst': { effect: 'purpleBurst', volume: 0.84, strength: 3 },
 } as const satisfies Record<TechniqueSoundCue, { effect: EffectCue; volume: number; strength: number }>;
 
 export const enemyHits: Record<EnemyKind, string> = {
@@ -158,8 +158,8 @@ export const heroLines: Partial<Record<string, VoiceCue>> = {
 
 export const limitlessReleaseSounds: Record<LimitlessSkill, { cue: EffectCue; volume: number }> = {
   'gojo-blue': { cue: 'blueRelease', volume: 0.58 },
-  'gojo-red': { cue: 'redRelease', volume: 0.61 },
-  'gojo-purple': { cue: 'purpleRelease', volume: 0.66 },
+  'gojo-red': { cue: 'redRelease', volume: 0.72 },
+  'gojo-purple': { cue: 'purpleRelease', volume: 0.78 },
   'gojo-domain': { cue: 'domainRelease', volume: 0.63 },
 };
 

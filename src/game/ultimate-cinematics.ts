@@ -115,14 +115,49 @@ export class UltimateCinematics {
     if (strength === 0) return;
     const x = Math.max(width * 0.25, Math.min(width * 0.75, shot.x - camera));
     c.save();
-    if (!reduced && shot.scene !== 'purple') {
-      c.globalAlpha *= strength * 0.78;
-      this.paintBackground(c, shot, camera, width, height, time);
+    if (!reduced) {
+      if (shot.scene === 'purple') {
+        this.paintPurpleAtmosphere(c, shot, x, width, height, strength, time);
+      } else {
+        c.globalAlpha *= strength * 0.78;
+        this.paintBackground(c, shot, camera, width, height, time);
+      }
     }
     c.restore();
     c.save();
     c.globalAlpha *= strength * (reduced ? 0.84 : 0.96);
     this.paintTitle(c, shot, x, height, reduced ? 0 : time);
+    c.restore();
+  }
+
+  private paintPurpleAtmosphere(c: CanvasRenderingContext2D, shot: Shot, x: number, width: number, height: number, strength: number, time: number): void {
+    const cy = height * 0.56;
+    const outer = Math.hypot(width, height) * 0.72;
+    const vignette = c.createRadialGradient(x, cy, width * 0.16, x, cy, outer);
+    vignette.addColorStop(0, '#440e8e00');
+    vignette.addColorStop(0.58, '#2d086832');
+    vignette.addColorStop(1, '#12032998');
+    c.save();
+    c.globalAlpha *= strength * 0.92;
+    c.fillStyle = vignette;
+    c.fillRect(0, 0, width, height);
+
+    // Subtle kinetic energy speedlines converging along the Hollow Purple firing corridor.
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha *= 0.44 * (1 - time * 0.6);
+    c.lineCap = 'round';
+    for (let i = 0; i < 14; i++) {
+      const angle = (i / 14) * tau + time * 0.35;
+      const innerR = width * (0.26 + (i % 3) * 0.06);
+      const outerR = outer * (0.78 + (i % 2) * 0.18);
+      c.strokeStyle = i % 3 === 0 ? '#74dcff' : i % 3 === 1 ? '#ff5978' : '#e68aff';
+      c.lineWidth = i % 2 === 0 ? 2.4 : 1.3;
+      c.beginPath();
+      c.moveTo(x + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR * 0.7);
+      c.lineTo(x + Math.cos(angle) * outerR, cy + Math.sin(angle) * outerR * 0.7);
+      c.stroke();
+    }
+    void shot;
     c.restore();
   }
 

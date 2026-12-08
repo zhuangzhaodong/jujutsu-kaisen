@@ -34,7 +34,7 @@ function colorFor(hit: BattleHit): string {
     case 'gojo-red':
       return '#edf8ff';
     case 'gojo-purple':
-      return '#ffc4b9';
+      return '#eb94ff';
     case 'gojo-domain':
       return '#c4e3ff';
     default:
@@ -64,11 +64,11 @@ function edgeImpact(c: CanvasRenderingContext2D, contact: Contact, age: number):
 }
 
 function limitlessImpact(c: CanvasRenderingContext2D, contact: Contact, age: number): void {
-  const ageFraction = age / (contact.skill === 'gojo-red' ? 255 : 132);
+  const ageFraction = age / (contact.skill === 'gojo-red' ? 255 : 155);
   c.save();
   c.translate(contact.x, contact.y);
   c.scale(contact.size * contact.direction, contact.size);
-  c.globalAlpha = (1 - ageFraction) ** 2 * (contact.reduced ? 0.47 : 0.88);
+  c.globalAlpha = (1 - ageFraction) ** 1.85 * (contact.reduced ? 0.5 : 0.92);
   if (contact.skill === 'gojo-blue') {
     const r = 13 + 32 * (1 - ageFraction);
     for (let n = 0; n < 4; n++) {
@@ -77,32 +77,32 @@ function limitlessImpact(c: CanvasRenderingContext2D, contact: Contact, age: num
     }
     ring(c, 0, 0, r * 0.42, r * 0.38, 0, TWO_PI, '#dff9ff', 2);
   } else if (contact.skill === 'gojo-red') {
-    const radius = 17 + 109 * (1 - (1 - ageFraction) ** 1.8);
-    if (ageFraction < 0.43 && !contact.reduced) {
+    const radius = 18 + 98 * (1 - (1 - ageFraction) ** 1.8);
+    if (ageFraction < 0.48 && !contact.reduced) {
       const glare = c.createRadialGradient(0, 0, 2, 0, 0, radius * 1.05);
-      glare.addColorStop(0, '#ffffffcc');
-      glare.addColorStop(0.43, '#cee9ff94');
+      glare.addColorStop(0, '#ffffffb8');
+      glare.addColorStop(0.45, '#cce9ff7c');
       glare.addColorStop(1, '#bceaff00');
       c.save();
-      c.globalAlpha *= (1 - ageFraction / 0.43) * 0.88;
+      c.globalAlpha *= (1 - ageFraction / 0.48) * 0.85;
       c.fillStyle = glare;
       c.fillRect(-radius * 1.05, -radius * 1.05, radius * 2.1, radius * 2.1);
       c.restore();
     }
+    ring(c, 0, 0, radius * 0.85, radius * 0.56, 0, TWO_PI, '#eaf8ff', 2.8 * (1 - ageFraction) + 0.7);
     if (!contact.reduced) {
-      for (let i = 0; i < 4; i++) {
-        const angle = (i * TWO_PI) / 4 + ageFraction * 0.24;
-        const x = Math.cos(angle) * radius;
-        const y = Math.sin(angle) * radius * 0.63;
-        shard(c, x, y, x * 0.36, y * 0.27, 0.22, '#e4f2fb');
-      }
+      ring(c, -radius * 0.12, 0, radius * 1.1, radius * 0.72, -0.9, 0.9, '#c2e5fa', 2.2 * (1 - ageFraction) + 0.6);
     }
   } else if (contact.skill === 'gojo-purple') {
-    const r = 1 + ageFraction * 0.95;
-    shard(c, 0, 0, 48 * r, -7 * r, 0.92, '#921e23');
-    shard(c, 0, 0, 43 * r, -8 * r, 0.57, '#fff0e1');
-    shard(c, 0, 0, -32 * r, 5 * r, 0.6, '#fff6ff');
-    line(c, -3, -21 * r, 3, 17 * r, '#f9eaff', 2);
+    const r = 1 + ageFraction * 1.25;
+    ring(c, 0, 0, 22 * r, 22 * r, 0, TWO_PI, '#e87aff', 3.4 * (1 - ageFraction) + 0.8);
+    if (!contact.reduced) {
+      ring(c, 0, 0, 34 * r, 14 * r, 0, TWO_PI, '#70dcff', 2.1 * (1 - ageFraction) + 0.6);
+    }
+    shard(c, 0, 0, 58 * r, -9 * r, 0.82, '#c834ff');
+    shard(c, 0, 0, 48 * r, -8 * r, 0.42, '#ffffff');
+    shard(c, 0, 0, -40 * r, 7 * r, 0.54, '#ff5c7c');
+    line(c, -4, -26 * r, 4, 24 * r, '#fceeff', 2.4);
   }
   c.restore();
 }
@@ -264,7 +264,7 @@ export class CombatFeedback {
           contact.reduced,
         );
         c.restore();
-      } else if (contact.skill !== undefined && age < (contact.skill === 'gojo-red' ? 255 : 132)) limitlessImpact(c, contact, age);
+      } else if (contact.skill !== undefined && age < (contact.skill === 'gojo-red' ? 255 : 155)) limitlessImpact(c, contact, age);
       if (contact.skill === undefined && age < 76) edgeImpact(c, contact, age);
       if (contact.skill === undefined && age < 140) {
         const progress = age / 140;

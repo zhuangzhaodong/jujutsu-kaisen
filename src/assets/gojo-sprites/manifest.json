@@ -601,9 +601,25 @@
           "h": 256,
           "anchorX": 128,
           "anchorY": 226
+        },
+        {
+          "x": 512,
+          "y": 256,
+          "w": 256,
+          "h": 256,
+          "anchorX": 128,
+          "anchorY": 226
+        },
+        {
+          "x": 768,
+          "y": 256,
+          "w": 256,
+          "h": 256,
+          "anchorX": 128,
+          "anchorY": 226
         }
       ],
-      "fps": 9
+      "fps": 11
     },
     "blue-flight": {
       "image": "gojo-timed-body.webp",

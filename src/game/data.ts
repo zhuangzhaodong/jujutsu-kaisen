@@ -97,7 +97,7 @@ export const HEROES: Record<HeroId, HeroInfo> = {
         name: '赫',
         kind: 'repulse',
         color: '#edf8ff',
-        description: '把白雾卷出，撞倒敌人并在命中处持续造成伤害。',
+        description: '挥拳推出一卷横向狂风，撞倒敌人并在命中处持续卷起强风造成伤害。',
         cost: 21,
         cooldown: 299,
         startup: 34,

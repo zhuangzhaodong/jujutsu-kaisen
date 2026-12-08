@@ -335,7 +335,7 @@ export class HeroSprites {
       index = justLaunched ? 0 : frameInPhase(player.vy + 15, 30, count);
     } else if (player.pose !== null && sprite.motion !== 'idle') index = castFrame(player.pose, count, sprite.clip.phases);
     else if (sprite.motion === 'run' || sprite.motion === 'walk') {
-      const stride = sprite.motion === 'run' ? 145 : state.config.heroId === 'gojo' ? 174 : 95;
+      const stride = sprite.motion === 'run' ? 145 : state.config.heroId === 'gojo' ? 196 : 95;
       index = Math.floor(((this.distance % stride) * count) / stride);
     } else index = Math.floor((frame * (sprite.clip.fps ?? 12)) / 60) % count;
 

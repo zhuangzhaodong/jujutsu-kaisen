@@ -19,7 +19,7 @@ import { isLimitlessSkill } from './limitless-origin';
 import { TYPHOON_FLASH_PROGRESS } from './typhoon-charge';
 import type { BattleHit, BattleSoundEvent, BattleState, Enemy, EnemyKind, Pose } from './types';
 
-type Lane = 'motion' | 'impact' | 'redContact' | 'technique' | 'techniqueDetail' | 'enemy' | 'item';
+type Lane = 'motion' | 'impact' | 'redContact' | 'technique' | 'techniqueDetail' | 'purpleBurst' | 'enemy' | 'item';
 type Playing = { sound: Howl; id: number; startedPlaying: boolean };
 type PlayingEffect = { clip: Playing; level: number; started: number; volume: number };
 type PlayingReaction = { clip: Playing; started: number };
@@ -41,7 +41,7 @@ const effectLanes: Record<EffectCue, readonly Lane[]> = {
   purpleRed: ['techniqueDetail'],
   purpleFusion: ['techniqueDetail'],
   purpleImpact: ['techniqueDetail'],
-  purpleBurst: ['techniqueDetail'],
+  purpleBurst: ['purpleBurst'],
   domainCharge: ['techniqueDetail'],
 
   air: ['motion', 'enemy'],
@@ -230,7 +230,8 @@ export class BattleAudio {
       }
       case 'technique': {
         const { effect, volume, strength } = techniqueSounds[event.cue];
-        if (state.phase !== 'lost') this.effect(effect, 'techniqueDetail', volume, strength, time);
+        const lane: Lane = event.cue === 'purple-burst' ? 'purpleBurst' : 'techniqueDetail';
+        if (state.phase !== 'lost') this.effect(effect, lane, volume, strength, time);
         return;
       }
       case 'enemyWarning': {
