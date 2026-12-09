@@ -1,4 +1,5 @@
 import { drawCrossStarburst, drawSpeedLines } from './limitless-sakuga';
+import { drawMegumiWoodblockImpact, drawSumiBorderFrame } from './megumi-overlay';
 import { decay, disc, easeOut, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 import type { BattleState, Effect } from './types';
 
@@ -141,13 +142,12 @@ function drawMegumiOverlay(c: Canvas, state: BattleState, w: number, h: number, 
   if (pose?.skill !== undefined && (pose.skill.id === 'megumi-domain' || pose.skill.id === 'megumi-combination') && pose.frame <= pose.startup) {
     const t = unit(pose.frame / Math.max(1, pose.startup));
     const combo = pose.skill.id === 'megumi-combination';
-    drawCinematicFrame(c, w, h, easeOut(t * 4), t, reduced, '#070316', '#8a52ff', combo ? '#fff0a4' : '#dfd2ff');
-    drawCalligraphyBanner(c, w, h, combo ? '领域协同 · 十影齐发' : '领域展开 · 嵌合暗翳庭', t, '#070316e8', '#f2eaff', combo ? '#ffe580' : '#9c6eff');
-    if (t > 0.8) {
-      const surge = unit((t - 0.8) / 0.2);
+    drawSumiBorderFrame(c, w, h, easeOut(t * 4), combo ? '十种影法术 · 群影狩猎' : '领域展开 · 嵌合暗翳庭', t, reduced);
+    if (t > 0.84) {
+      const surge = unit((t - 0.84) / 0.16);
       c.save();
-      c.globalAlpha = surge * (reduced ? 0.24 : 0.72);
-      c.fillStyle = combo ? '#f5eeff' : '#cbb2ff';
+      c.globalAlpha = surge * (reduced ? 0.22 : 0.65);
+      c.fillStyle = '#040608';
       c.fillRect(0, 0, w, h);
       c.restore();
     }
@@ -157,10 +157,10 @@ function drawMegumiOverlay(c: Canvas, state: BattleState, w: number, h: number, 
   const comboFx: Effect | undefined = state.effects.find((fx) => fx.skillId === 'megumi-combination' && fx.kind === 'burst');
   if (comboFx !== undefined) {
     const p = unit(comboFx.progress);
-    if (p < 0.74) drawCinematicFrame(c, w, h, 0.56, p * 4, reduced, '#070316', '#8a52ff', '#ffe888');
-    // High-contrast obsidian + violet-gold impact frame on Ten Shadows finisher beat!
-    if (p >= 0.74 && p <= 0.86) {
-      drawImpactFrame(c, w, h, unit((p - 0.74) / 0.12), comboFx.id * 19, '#060312', '#ffffff', '#b87cff', reduced);
+    if (p < 0.74) drawSumiBorderFrame(c, w, h, 0.72, '', p, reduced);
+    // Megumi-exclusive Japanese Washi-paper & Sumi-e Wolf-Claw Woodblock Impact Frame!
+    if (p >= 0.74 && p <= 0.87) {
+      drawMegumiWoodblockImpact(c, w, h, unit((p - 0.74) / 0.13), comboFx.id * 19, reduced);
     }
   }
 }

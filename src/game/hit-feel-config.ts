@@ -120,19 +120,20 @@ export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit'
     case 'gojo-domain':
       return '#dff4ff';
     case 'megumi-nue':
-      return '#ffe885';
+      return '#ffb838';
     case 'megumi-dogs':
+      return '#eb344a';
     case 'megumi-domain':
-      return '#a985ff';
+      return '#8ce0d4';
     case 'megumi-combination':
-      return '#d5a8ff';
+      return '#f04258';
     case 'megumi-elephant':
       return '#84e8ff';
     case 'megumi-toad':
-      return '#98f59d';
+      return '#e694a4';
     case 'megumi-serpent':
     case 'megumi-rabbits':
-      return '#c8b4ff';
+      return '#b8ece4';
     case 'geto-scout':
     case 'geto-charge':
       return '#df98ff';

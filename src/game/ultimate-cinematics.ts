@@ -167,7 +167,7 @@ export class UltimateCinematics {
     c.beginPath();
     c.rect(-16, -16, width + 32, height + 32);
     c.clip();
-    const plate = shot.scene === 'shrine' ? undefined : plates.get(shot.scene);
+    const plate = shot.scene === 'shrine' || shot.scene === 'shadow' ? undefined : plates.get(shot.scene);
     if (plate !== undefined && plate.naturalWidth > 0) {
       const scale = Math.max((width + 40) / plate.naturalWidth, (height + 32) / plate.naturalHeight) * (1 + time * 0.044);
       const w = plate.naturalWidth * scale;
@@ -175,6 +175,14 @@ export class UltimateCinematics {
       c.drawImage(plate, (width - w) / 2, (height - h) * 0.43, w, h);
     } else if (shot.scene === 'shrine') {
       drawStageBackdrop(c, 'shrine', camera, width, height, false);
+    } else if (shot.scene === 'shadow') {
+      // Cold moonlit sumi-e ink wash (replaces purple shadow.webp plate)
+      const grad = c.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#04080de8');
+      grad.addColorStop(0.65, '#0b161dd8');
+      grad.addColorStop(1, '#020406f6');
+      c.fillStyle = grad;
+      c.fillRect(0, 0, width, height);
     } else {
       c.fillStyle = '#0a0c1e';
       c.fillRect(0, 0, width, height);

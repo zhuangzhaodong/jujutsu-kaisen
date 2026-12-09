@@ -21,7 +21,6 @@ export function drawSkillBackdrop(c: Canvas, effects: readonly Effect[], camera:
     }
     if (fx.skillId === 'megumi-domain' || fx.skillId === 'megumi-combination') {
       drawMegumiBackdrop(c, fx, camera, width, height, reduced);
-      drawFieldSheet(c, fx, reduced);
       continue;
     }
     if (fx.skillId === 'yuta-domain') {
@@ -40,7 +39,7 @@ export function drawSkillWindup(c: Canvas, player: Player, reduced: boolean): vo
   const { id, color } = pose.skill;
   if (pose.frame > pose.startup) {
     const age = pose.frame - pose.startup;
-    if (age <= 6) {
+    if (age <= 6 && !id.startsWith('megumi-')) {
       c.save();
       c.globalAlpha = (1 - age / 7) * (reduced ? 0.44 : 0.78);
       const glow = c.createRadialGradient(x, y, 0, x, y, 24 + age * 2.5);
@@ -66,14 +65,22 @@ export function drawSkillWindup(c: Canvas, player: Player, reduced: boolean): vo
 export function drawSummonAura(c: Canvas, fx: Effect, x: number, base: number, reduced: boolean): void {
   const isRika = fx.summon === 'rika';
   const isCurse = fx.summon === 'spirit';
-  const width = isRika ? 46 : isCurse ? 34 : 40;
-  const pulse = reduced ? 1 : 1 + Math.sin(fx.progress * TAU * 2) * 0.16;
-  disc(c, x, base + 2, width, 8 * pulse, isRika ? '#4f2548b4' : '#0b061cd8');
+  const isMegumi = !isRika && !isCurse;
+  const width = isRika ? 46 : isCurse ? 34 : fx.summon === 'dogs' ? 52 : 42;
+  const pulse = reduced ? 1 : 1 + Math.sin(fx.progress * TAU * 2) * 0.14;
+  disc(c, x, base + 2, width, 8 * pulse, isRika ? '#4f2548b4' : isMegumi ? '#030508eb' : '#0b061cd8');
   drawSummonEntrance(c, fx, x, base, reduced);
+  if (isMegumi) {
+    if (!reduced && fx.summon === 'dogs') {
+      // Subtle sumi-e liquid shadow ink rim beneath Divine Dog: Totality's paws
+      disc(c, x, base + 3, width * 0.88, 5 * pulse, '#05070ae0');
+    }
+    return;
+  }
   if (drawCompanionSheet(c, fx, x, base, reduced)) return;
   if (!reduced) {
     const aura = c.createRadialGradient(x, base - 24, 4, x, base - 24, 54);
-    aura.addColorStop(0, isRika ? '#ff8cc472' : isCurse ? '#b85cff66' : '#804cff66');
+    aura.addColorStop(0, isRika ? '#ff8cc472' : '#b85cff66');
     aura.addColorStop(1, 'transparent');
     disc(c, x, base - 24, 54, 54, aura);
   }
