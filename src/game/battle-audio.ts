@@ -15,6 +15,8 @@ import {
   type EffectCue,
   type VoiceCue,
 } from './battle-sounds';
+import { HIT_FEEDBACK_TABLE, resolveHitMaterial, resolveHitTier } from './hit-feel-config';
+import { HitSfxSynth } from './hit-sfx-synth';
 import { isLimitlessSkill } from './limitless-origin';
 import { TYPHOON_FLASH_PROGRESS } from './typhoon-charge';
 import type { BattleHit, BattleSoundEvent, BattleState, Enemy, EnemyKind, Pose } from './types';
@@ -85,7 +87,11 @@ export function preloadBattleAudio(): void {
 }
 
 const hitWeight = { light: 0, medium: 1, heavy: 2 } as const;
-const reactionVolume = { light: 0.54, medium: 0.66, heavy: 0.76 } as const;
+const reactionVolume = { light: 0.62, medium: 0.74, heavy: 0.86 } as const;
+
+function pitchJitter(): number {
+  return 0.92 + Math.random() * 0.16;
+}
 
 function hasEnemyContact(hit: BattleHit): hit is EnemyContact {
   return hit.outgoing && hit.targetId !== undefined && hit.targetKind !== undefined;
@@ -107,12 +113,14 @@ function startClip(
   current: (clip: Playing) => boolean,
   ready: (clip: Playing) => void,
   dropped: (clip: Playing) => void,
+  rate = 1,
 ): Playing | undefined {
   if (pendingSounds.has(sound) || sound.playing()) return undefined;
   // The HTML5 player locks volume and stop while play() is pending.
   sound.volume(volume);
   const id = sound.play();
   if (typeof id !== 'number') return undefined;
+  if (rate !== 1) sound.rate(rate, id);
   pendingSounds.add(sound);
   const clip = { sound, id, startedPlaying: false };
   const callbacks: { failed: () => void; started: () => void } = {
@@ -146,9 +154,20 @@ export class BattleAudio {
   private readonly reactions = new Map<number, PlayingReaction>();
   private readonly lastEffects = new Map<EffectTrack, number>();
   private readonly voiceTracks = new Map<VoiceTrack, PlayingVoice>();
+  private readonly hitSynth = new HitSfxSynth();
+  private lastHitSequence = 0;
   private newestEnemy: number | undefined;
   private pendingGojoEffort: Pose | undefined;
   private redSparkPose: Pose | undefined;
+
+  unlock(): void {
+    this.hitSynth.unlock();
+  }
+
+  dispose(): void {
+    this.stop();
+    this.hitSynth.dispose();
+  }
 
   observe(state: BattleState, events: readonly BattleSoundEvent[], time: number): void {
     if (!canPlay()) {
@@ -199,7 +218,7 @@ export class BattleAudio {
         const { pose } = event;
         const skill = pose.skill;
         if (skill === undefined || state.player.pose !== pose || state.phase === 'lost') return;
-        if (skill.kind === 'dash') this.effect('air', 'motion', 0.25, 2, time);
+        if (skill.kind === 'dash') this.effect('air', 'motion', 0.2, 2, time);
         if (skill.id === 'gojo-domain') this.effect('domainCharge', 'techniqueDetail', 0.44, 2, time);
         else if (pose.startup >= 20 && !isLimitlessSkill(skill.id)) this.effect('charge', 'technique', 0.31, 1, time);
         if (skill.id !== 'gojo-domain' && skill.id !== 'gojo-purple') this.heroVoice(pose, state.frame, time);
@@ -213,13 +232,14 @@ export class BattleAudio {
         const skill = pose.skill;
         if (state.config.heroId === 'gojo') this.pendingGojoEffort = pose;
         if (skill === undefined) {
+          // Whiff swing audio sits 6-10 dB below layered hit impact SFX.
           const cue = state.config.heroId === 'yuta' ? 'blade' : 'air';
-          this.effect(cue, 'motion', 0.27, 1, time);
+          this.effect(cue, 'motion', 0.19, 1, time, pitchJitter());
         } else if (isLimitlessSkill(skill.id)) {
           const { cue, volume } = limitlessReleaseSounds[skill.id];
           this.effect(cue, 'technique', volume, 3, time);
         } else if (skill.kind === 'sweep' || skill.kind === 'dash' || skill.id === 'yuta-domain') {
-          this.effect('blade', 'motion', 0.5, 3, time);
+          this.effect('blade', 'motion', 0.44, 3, time, pitchJitter());
         } else if (skill.kind === 'heal') {
           this.effect('pickup', 'item', 0.36, 1, time);
         } else {
@@ -297,8 +317,15 @@ export class BattleAudio {
     const targets = new Map<number, EnemyContact>();
     let incoming = false;
     let red = false;
+    let strongestNew: BattleHit | undefined;
     for (const hit of hits) {
       if (hit.amount <= 0) continue;
+      if (hit.sequence > this.lastHitSequence) {
+        this.lastHitSequence = hit.sequence;
+        if (strongestNew === undefined || hitWeight[hit.power] > hitWeight[strongestNew.power] || hit.ultimate === true) {
+          strongestNew = hit;
+        }
+      }
       red ||= hit.outgoing && hit.skillId === 'gojo-red';
       if (hasEnemyContact(hit)) {
         if (this.reactions.has(hit.targetId)) continue;
@@ -306,10 +333,20 @@ export class BattleAudio {
         if (previous === undefined || hitWeight[hit.power] > hitWeight[previous.power]) targets.set(hit.targetId, hit);
       } else if (!hit.outgoing) incoming = true;
     }
+    // Parallel 3-band layered impact SFX (60-120Hz low+compressor, 2-4kHz mid, >8kHz high) synchronized on hit frame!
+    if (strongestNew !== undefined) {
+      const tier = resolveHitTier(strongestNew);
+      const material = resolveHitMaterial(strongestNew);
+      this.hitSynth.trigger(tier, material, HIT_FEEDBACK_TABLE[tier], time);
+      if (strongestNew.outgoing && strongestNew.periodic !== true) {
+        const isHeavy = tier === 'heavy' || tier === 'ultimate';
+        this.effect(isHeavy ? 'heavy' : 'light', 'impact', isHeavy ? 0.66 : 0.48, isHeavy ? 3 : 2, time, pitchJitter());
+      }
+    }
     // A projectile can hit several actors on one step but has only one collision sound.
-    if (incoming) this.effect('heavy', 'impact', 0.61, 3, time);
+    if (incoming) this.effect('heavy', 'impact', 0.64, 3, time, pitchJitter());
     if (red && state.effects.some((fx) => fx.skillId === 'gojo-red' && fx.waveContact?.progress === 0))
-      this.effect('redCollision', 'redContact', 0.58, 3, time);
+      this.effect('redCollision', 'redContact', 0.62, 3, time, pitchJitter());
     const headroom = Math.min(1, 2.4 / Math.max(1, playing + targets.size));
     for (const hit of targets.values()) this.playReaction(hit, reactionVolume[hit.power] * headroom, time);
   }
@@ -328,6 +365,7 @@ export class BattleAudio {
       ({ id }) => {
         if (this.reactions.get(target)?.clip.id === id) this.reactions.delete(target);
       },
+      pitchJitter(),
     );
     if (clip !== undefined) this.reactions.set(target, { clip, started: time });
   }
@@ -410,7 +448,7 @@ export class BattleAudio {
     }
   }
 
-  private effect(cue: EffectCue, lane: Lane, volume: number, level: number, time: number): void {
+  private effect(cue: EffectCue, lane: Lane, volume: number, level: number, time: number, rate = 1): void {
     const key: EffectTrack = `${lane}:${cue}`;
     const sound = effectBank.get(key);
     if (sound === undefined || sound.state() !== 'loaded' || pendingSounds.has(sound)) return;
@@ -430,6 +468,7 @@ export class BattleAudio {
       ({ id }) => {
         if (this.tracks.get(lane)?.clip.id === id) this.tracks.delete(lane);
       },
+      rate,
     );
     if (clip === undefined) return;
     this.lastEffects.set(key, time);
@@ -447,8 +486,16 @@ export class BattleAudio {
 export function useBattleAudio(enabled: boolean): BattleAudio {
   const [audio] = useState(() => new BattleAudio());
   useEffect(() => {
+    return () => {
+      audio.dispose();
+    };
+  }, [audio]);
+  useEffect(() => {
     if (!enabled) return;
     preloadBattleAudio();
+    const unlock = () => {
+      audio.unlock();
+    };
     const stop = () => {
       audio.stop();
     };
@@ -458,10 +505,14 @@ export function useBattleAudio(enabled: boolean): BattleAudio {
     const unsubscribe = onMuteChange((muted) => {
       if (muted) stop();
     });
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
     window.addEventListener('blur', stop);
     document.addEventListener('visibilitychange', hidden);
     return () => {
       unsubscribe();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
       window.removeEventListener('blur', stop);
       document.removeEventListener('visibilitychange', hidden);
       stop();

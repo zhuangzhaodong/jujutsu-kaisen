@@ -13,7 +13,7 @@ export function drawBossCutin(c: CanvasRenderingContext2D, state: BattleState, r
   const color = CURSES[boss.kind].color;
   const width = 286 + 92 * portrait;
   c.save();
-  c.translate(36 - (1 - opacity) * (reducedMotion ? 0 : 15), 97);
+  c.translate(36 - (1 - opacity) * (reducedMotion ? 0 : 15), 114);
   c.globalAlpha *= opacity;
   c.beginPath();
   c.moveTo(0, 0);

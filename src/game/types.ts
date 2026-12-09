@@ -143,8 +143,6 @@ export interface Hazard extends Box {
   facing?: Facing;
   attack?: number;
   afterglow?: true;
-  deflected?: true;
-  angle?: number;
 }
 export interface BattleHit {
   sequence: number;
@@ -160,6 +158,9 @@ export interface BattleHit {
   targetKind?: EnemyKind;
   skillId?: string;
   periodic?: true;
+  crit?: true;
+  ultimate?: true;
+  knockbackPx?: number;
 }
 export type TechniqueSoundCue =
   | 'blue-flight'
@@ -203,7 +204,6 @@ export interface Effect extends Box {
   waveHead?: { x: number; y: number };
   waveContact?: { x: number; y: number; progress: number };
   waveGround?: { startX: number; endX: number; y: number; clear: number };
-  impactPoint?: { x: number; y: number };
   domainSlashes?: readonly DomainSlash[];
   echo?: true;
   label?: string;

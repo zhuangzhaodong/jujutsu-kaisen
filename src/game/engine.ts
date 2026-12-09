@@ -16,7 +16,6 @@ import {
   gojoDomainTouches,
 } from './gojo-domain-field';
 import { GOJO_PURPLE_BURST_FRAME, GOJO_PURPLE_CONTACT_FRAMES, hollowPurpleChargeCues } from './hollow-purple-timing';
-import { LIMITLESS_SHIELD_OFFSET_Y, LIMITLESS_SHIELD_RADIUS } from './infinity-shield';
 import { GOJO_BLUE_CHARGE, GOJO_BLUE_GATHER, GOJO_BLUE_HOLD, GOJO_BLUE_LAND, isLimitlessSkill, LIMITLESS_RELEASE_PALMS } from './limitless-origin';
 import {
   SKILL_ACTIONS,
@@ -52,6 +51,9 @@ const PASSIVE_CE_PER_TICK = 0.03;
 const TECHNIQUE_DAMAGE_SCALE = 0.72;
 const PLAYER_WIDTH = 38;
 const PLAYER_HEIGHT = 84;
+const KB_FRICTION = 0.74;
+const SUPER_ARMOR_SKILLS = new Set(['megumi-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain', 'yuta-speech']);
+const CINEMATIC_WAIT_SKILLS = new Set(['megumi-combination', 'geto-uzumaki', 'yuta-domain']);
 const GOJO_BLUE_LIFE = 52;
 const GOJO_BLUE_WAVE_FRAMES = 7;
 const GOJO_RED_WAVE_SPEED = 58;
@@ -74,6 +76,7 @@ type EnemyUnit = Enemy & {
   sequence: number;
   move: Strike | null;
   launch: { speed: number; bounced: boolean } | null;
+  kbVx: number;
   knockdownPath?: KnockdownPath;
   windDamage?: { damage: number; direction: Facing; color: string; next: number; remaining: number };
 };
@@ -100,7 +103,6 @@ type EnemyBolt = {
   width: number;
   source: EnemyKind;
   attack: number;
-  deflected?: { vx: number; vy: number; hitIds: Set<number> };
 };
 type Visual = Effect & { age: number; life: number; contact?: { age: number; duration: number } };
 type FollowThrough = { frame: number; area: Box; skill: Skill; amount: number; push: number; stun: number; facing: Facing };
@@ -135,6 +137,8 @@ type HitDetails = Pick<BattleHit, 'power' | 'source' | 'direction' | 'skillId'> 
   launch?: { speed: number; lift: number };
   rupture?: true;
   periodic?: true;
+  crit?: true;
+  ultimate?: true;
 };
 type Companion = {
   id: number;
@@ -768,10 +772,12 @@ export class Battle {
       }
       this.attackHits.add(target.id);
       const power = this.combo === 0 ? 'light' : this.combo === 1 ? 'medium' : 'heavy';
-      this.hitEnemy(target, damage, blackFlash > 0 ? '#fa648f' : this.hero.color, player.facing * (6 + this.combo * 6), this.combo === 2 ? 18 : 8, {
+      const kbDistance = this.combo === 0 ? 24 : this.combo === 1 ? 38 : 62;
+      this.hitEnemy(target, damage, blackFlash > 0 ? '#fa648f' : this.hero.color, player.facing * kbDistance, this.combo === 2 ? 20 : 10, {
         power,
         source: 'normal',
         direction: player.facing,
+        ...(blackFlash > 0 ? { crit: true as const } : {}),
       });
     }
   }
@@ -840,7 +846,7 @@ export class Battle {
           this.redWave = { visual, endX, damage: enhanced ? damage * 1.25 : damage, hitIds: new Set() };
           return;
         }
-        this.hitArea(area, enhanced ? damage * 1.2 : damage, skill.color, facing * (enhanced ? 20 : 13), 18, {
+        this.hitArea(area, enhanced ? damage * 1.2 : damage, skill.color, facing * (enhanced ? 70 : 52), 18, {
           ...hit,
           power: enhanced ? 'heavy' : 'medium',
           launch: { speed: facing * (enhanced ? 12 : 8.4), lift: enhanced ? 10 : 8 },
@@ -865,8 +871,12 @@ export class Battle {
           this.purpleWave = { visual, endX, damage, plowHits: new Map() };
           return;
         }
-        this.hitArea(hitBox, damage, skill.color, facing * 54, 31, { ...hit, power: 'heavy' });
-        this.effect({ ...info, ...hitBox, kind: 'beam' }, 34);
+        for (const target of this.units) {
+          if (target.hp <= 0 || !intersects(hitBox, enemyBox(target))) continue;
+          this.hitEnemy(target, damage, skill.color, facing * 74, 34, { ...hit, power: 'heavy', ultimate: true, penetrate: true });
+          if (target.hp > 0 && skill.id === 'geto-uzumaki') this.knockDown(target, facing, 68, 9.4);
+        }
+        this.effect({ ...info, ...hitBox, kind: 'beam' }, skill.id === 'geto-uzumaki' ? 42 : 34);
         return;
       }
       case 'summon':
@@ -1102,7 +1112,7 @@ export class Battle {
       for (const enemy of this.units) {
         if (enemy.hp <= 0 || (enemy.id !== target?.id && !intersects(splash, enemyBox(enemy)))) continue;
         const primary = enemy.id === target?.id;
-        this.hitEnemy(enemy, damage * (primary ? 0.36 : 0.28), visual.color, visual.facing * 16, 18, { ...hit, power: 'heavy' });
+        this.hitEnemy(enemy, damage * (primary ? 0.36 : 0.28), visual.color, visual.facing * 64, 22, { ...hit, power: 'heavy', ultimate: true });
         if (enemy.hp > 0) this.knockDown(enemy, visual.facing, 66, primary ? 9.8 : 8.2);
       }
     } else if (target !== undefined && target.hp > 0 && age < GOJO_PURPLE_BURST_FRAME && age % GOJO_PURPLE_PULSE_INTERVAL === 0) {
@@ -1114,7 +1124,7 @@ export class Battle {
 
   private beginFollowThrough(area: Box, skill: Skill, facing: Facing, push: number, stun: number): void {
     const opening = Math.round(skill.damage * 0.62);
-    this.hitArea(area, opening, skill.color, push * 0.22, 12, { power: 'medium', source: 'skill', direction: facing, skillId: skill.id });
+    this.hitArea(area, opening, skill.color, push * 0.32, 14, { power: 'medium', source: 'skill', direction: facing, skillId: skill.id });
     this.followThroughs.push({ frame: this.state.frame + (skill.kind === 'dash' ? 8 : 6), area, skill, amount: skill.damage - opening, push, stun, facing });
   }
 
@@ -1122,8 +1132,10 @@ export class Battle {
     if (this.followThroughs.length === 0) return;
     this.followThroughs = this.followThroughs.filter(({ frame, area, skill, amount, push, stun, facing }) => {
       if (this.state.frame < frame) return true;
-      this.hitArea(area, amount, skill.color, push * 0.78, stun, { power: 'medium', source: 'skill', direction: facing, skillId: skill.id });
-      this.effect({ ...area, kind: 'burst', echo: true, color: skill.color, facing, skillId: skill.id, progress: 0 }, 15);
+      const power = skill.id === 'geto-charge' || skill.id === 'yuta-dash' ? 'heavy' : 'medium';
+      const kb = Math.sign(push) * Math.max(Math.abs(push), power === 'heavy' ? 58 : 34);
+      this.hitArea(area, amount, skill.color, kb, stun, { power, source: 'skill', direction: facing, skillId: skill.id });
+      this.effect({ ...area, kind: 'burst', echo: true, color: skill.color, facing, skillId: skill.id, progress: 0 }, 16);
       return false;
     });
   }
@@ -1169,10 +1181,10 @@ export class Battle {
       if (shouldStrike) {
         const range = Math.max(64, Math.min(ally.range * 0.48, 202));
         const area = around(ally.x, FLOOR - 172, range, 178);
-        const push = ally.kind === 'elephant' ? ally.facing * 47 : ally.kind === 'toad' ? 0 : ally.facing * 9;
+        const push = ally.kind === 'elephant' ? ally.facing * 56 : ally.kind === 'toad' ? 0 : ally.facing * 26;
         const stun = ally.kind === 'rabbits' ? 30 : ally.kind === 'serpent' ? 42 : 13;
         this.hitArea(area, ally.damage, ally.color, push, stun, {
-          power: 'medium',
+          power: ally.kind === 'elephant' ? 'heavy' : 'medium',
           source: 'summon',
           direction: ally.facing,
           skillId: ally.skillId,
@@ -1269,6 +1281,7 @@ export class Battle {
       for (const target of victims) {
         this.hitEnemy(target, field.damage * 0.44, '#ffffff', 0, 38, {
           power: 'heavy',
+          ultimate: true,
           source: 'skill',
           direction: facingOf(target.x - field.x),
           skillId: field.skillId,
@@ -1289,7 +1302,12 @@ export class Battle {
       const global = field.skillId === 'gojo-blue';
       const pull = field.kind === 'pull';
       const blueCollapseFrame = field.life - 10;
-      const pulse = field.age % (pull ? 12 : 29) === 0;
+      const isUltimateSwarm = field.skillId === 'megumi-combination' || field.skillId === 'yuta-domain';
+      const finisherFrame = isUltimateSwarm ? Math.round(field.life * 0.74) : -1;
+      const pulse = field.age % (pull ? 12 : isUltimateSwarm ? 24 : 29) === 0;
+      if (field.age === finisherFrame) {
+        this.cues.push({ kind: 'technique', cue: 'domain-finisher' });
+      }
       for (const target of this.units) {
         if (target.hp <= 0 || (!global && !intersects(area, enemyBox(target)))) continue;
         if (pull && (!global || field.age < blueCollapseFrame)) {
@@ -1311,9 +1329,22 @@ export class Battle {
           this.knockDown(target, launchDir, 68, 10.4);
           continue;
         }
-        if (pulse && (!global || field.age < blueCollapseFrame)) {
-          this.hitEnemy(target, field.damage * (pull ? 0.2 : 0.34), field.color, 0, 12, {
-            power: 'light',
+        if (field.age === finisherFrame) {
+          const outDir: Facing = target.x === field.x ? field.facing : facingOf(target.x - field.x);
+          this.hitEnemy(target, field.damage * 0.42, field.color, outDir * 68, 30, {
+            power: 'heavy',
+            ultimate: true,
+            source: 'skill',
+            direction: outDir,
+            skillId: field.skillId,
+            penetrate: true,
+          });
+          if (target.hp > 0 && field.skillId === 'megumi-combination') this.knockDown(target, outDir, 62, 8.8);
+          continue;
+        }
+        if (pulse && (!global || field.age < blueCollapseFrame) && (!isUltimateSwarm || field.age < finisherFrame)) {
+          this.hitEnemy(target, field.damage * (pull ? 0.2 : isUltimateSwarm ? 0.22 : 0.34), field.color, 0, 14, {
+            power: isUltimateSwarm ? 'medium' : 'light',
             source: 'skill',
             direction: facingOf(target.x - field.x),
             skillId: field.skillId,
@@ -1353,20 +1384,30 @@ export class Battle {
       delete target.attackProgress;
       target.delay = Math.max(target.delay, 7);
     }
-    const resistance = !boss || hit.penetrate === true ? 1 : hit.launch === undefined ? 0.19 : 0.09;
-    if (push !== 0 && target.knockdown === undefined) target.x = clamp(target.x + push * resistance, LEFT, ENEMY_RIGHT);
+    const resistance = !boss || hit.penetrate === true ? 1 : hit.launch === undefined ? 0.22 : 0.12;
+    let appliedKbPx = 0;
+    if (push !== 0 && target.knockdown === undefined) {
+      const distance = clamp(push * resistance, -80, 80);
+      appliedKbPx = Math.abs(distance);
+      // Velocity-decay knockback model: v0 = distance * (1 - friction), decays geometrically per tick!
+      target.kbVx = distance * (1 - KB_FRICTION);
+    }
     if (target.knockdown === undefined && !boss && hit.launch !== undefined && target.hp > 0) {
       target.launch = { speed: hit.launch.speed, bounced: false };
       target.vy = -hit.launch.lift;
     }
     if (damage > 0) {
       const targetBox = enemyBox(target);
+      const isCrit = hit.crit === true || recovering;
       this.registerHit({
         power: hit.power,
         source: hit.source,
         direction: hit.direction,
         ...(hit.skillId === undefined ? {} : { skillId: hit.skillId }),
         ...(hit.periodic === true ? { periodic: true } : {}),
+        ...(isCrit ? { crit: true as const } : {}),
+        ...(hit.ultimate === true ? { ultimate: true as const } : {}),
+        ...(appliedKbPx > 0 ? { knockbackPx: appliedKbPx } : {}),
         x: contactX,
         y: targetBox.y + targetBox.h * 0.42,
         outgoing: true,
@@ -1500,7 +1541,10 @@ export class Battle {
       player.hp = Math.min(player.maxHp, player.hp + (bossCleared ? Math.ceil(player.maxHp * 0.2) : 6));
       player.energy = Math.min(MAX_CE, player.energy + (bossCleared ? 14 : 4));
       const fade = this.visuals.reduce(
-        (remaining, effect) => (isLimitlessSkill(effect.skillId) ? Math.max(remaining, effect.life - effect.age) : remaining),
+        (remaining, effect) =>
+          isLimitlessSkill(effect.skillId) || (effect.skillId !== undefined && CINEMATIC_WAIT_SKILLS.has(effect.skillId))
+            ? Math.max(remaining, effect.life - effect.age)
+            : remaining,
         8,
       );
       this.endlessRewardAt = Math.max(this.state.frame + fade, this.cinematicUntil);
@@ -1627,6 +1671,7 @@ export class Battle {
       sequence: 0,
       move: null,
       launch: null,
+      kbVx: 0,
     });
   }
 
@@ -1680,6 +1725,7 @@ export class Battle {
     this.tickWindDamage(unit);
     if (unit.hp <= 0) return;
     if (unit.knockdown !== undefined && unit.knockdownPath !== undefined) {
+      unit.kbVx = 0;
       const { direction, duration, age } = unit.knockdown;
       const pose = knockdownPose(direction, age + 1, duration);
       const position = knockdownPosition(unit.knockdownPath, pose, unit.x);
@@ -1699,8 +1745,22 @@ export class Battle {
       return;
     }
     if (unit.launch) {
+      unit.kbVx = 0;
       this.tickEnemyLaunch(unit, unit.launch);
       return;
+    }
+    if (Math.abs(unit.kbVx) > 0.35) {
+      const previous = unit.x;
+      unit.x = clamp(previous + unit.kbVx, LEFT, ENEMY_RIGHT);
+      unit.vx = unit.x - previous;
+      unit.kbVx *= KB_FRICTION;
+      if (Math.abs(unit.kbVx) <= 0.35) unit.kbVx = 0;
+      if (unit.pose === 'hurt') {
+        if (unit.stun > 0) unit.stun--;
+        return;
+      }
+    } else {
+      unit.kbVx = 0;
     }
     if (unit.stun > 0) {
       unit.stun--;
@@ -1742,6 +1802,7 @@ export class Battle {
     unit.knockdown = knockdownPose(direction, 0, duration);
     unit.knockdownPath = knockdownPath(unit.y, speed, this.isBoss(unit));
     unit.launch = null;
+    unit.kbVx = 0;
     unit.vy = 0;
   }
 
@@ -1948,110 +2009,12 @@ export class Battle {
   }
 
   private tickProjectiles(hazards: Hazard[]): void {
-    const { player, config } = this.state;
+    const { player } = this.state;
     const playerArea = { x: player.x - PLAYER_WIDTH / 2, y: player.y - PLAYER_HEIGHT, w: PLAYER_WIDTH, h: PLAYER_HEIGHT };
-    const gojoShield = config.heroId === 'gojo' && player.hp > 0;
-    const shieldX = player.x;
-    const shieldY = player.y + LIMITLESS_SHIELD_OFFSET_Y;
-
     for (const shot of this.projectiles) {
-      shot.life--;
-      if (shot.deflected !== undefined) {
-        shot.x += shot.deflected.vx;
-        shot.y += shot.deflected.vy;
-        shot.deflected.vy += 0.08;
-        const area = { x: shot.x - shot.width / 2, y: shot.y - 14, w: shot.width, h: 28 };
-        let impacted = false;
-        for (const target of this.units) {
-          if (target.hp <= 0 || shot.deflected.hitIds.has(target.id) || !intersects(area, enemyBox(target))) continue;
-          shot.deflected.hitIds.add(target.id);
-          this.hitEnemy(target, Math.round(shot.damage * 1.65), '#7ee8ff', facingOf(shot.deflected.vx) * 20, 18, {
-            power: 'medium',
-            source: 'skill',
-            direction: facingOf(shot.deflected.vx),
-            skillId: 'gojo-blue',
-          });
-          impacted = true;
-          shot.life = 0;
-          break;
-        }
-        if (!impacted && shot.y < FLOOR + 18 && shot.y > -40) {
-          hazards.push({
-            ...area,
-            id: shot.id,
-            kind: 'bolt',
-            color: '#8cf5ff',
-            active: true,
-            progress: 1,
-            source: shot.source,
-            facing: facingOf(shot.deflected.vx),
-            attack: shot.attack,
-            deflected: true,
-            angle: Math.atan2(shot.deflected.vy, shot.deflected.vx),
-          });
-        } else {
-          shot.life = 0;
-        }
-        continue;
-      }
-
       shot.x += shot.speed;
+      shot.life--;
       const area = { x: shot.x - shot.width / 2, y: shot.y - 14, w: shot.width, h: 28 };
-
-      // 无下限球形护盾：在球面外缘拦截并物理弹开所有敌方飞行道具!
-      if (gojoShield) {
-        const dx = shot.x - shieldX;
-        const dy = shot.y - shieldY;
-        const dist = Math.hypot(dx, dy);
-        const touchRadius = LIMITLESS_SHIELD_RADIUS + shot.width * 0.42;
-        if (dist <= touchRadius) {
-          const nx = dist > 0.001 ? dx / dist : -Math.sign(shot.speed === 0 ? 1 : shot.speed);
-          const ny = dist > 0.001 ? dy / dist : 0;
-          const impactX = shieldX + nx * LIMITLESS_SHIELD_RADIUS;
-          const impactY = shieldY + ny * LIMITLESS_SHIELD_RADIUS;
-          const bounceVx = -shot.speed * 1.48;
-          const bounceVy = clamp(ny * 3.1 - 1.25, -3.2, 1.4);
-          shot.deflected = { vx: bounceVx, vy: bounceVy, hitIds: new Set() };
-          shot.x = impactX + Math.sign(bounceVx) * 6;
-          shot.y = impactY;
-          shot.life = Math.max(shot.life, 46);
-          this.cues.push({ kind: 'guard' });
-          this.effect(
-            {
-              x: shieldX - LIMITLESS_SHIELD_RADIUS,
-              y: shieldY - LIMITLESS_SHIELD_RADIUS,
-              w: LIMITLESS_SHIELD_RADIUS * 2,
-              h: LIMITLESS_SHIELD_RADIUS * 2,
-              kind: 'guard',
-              skillId: 'gojo-infinity',
-              color: '#8cf5ff',
-              facing: facingOf(bounceVx),
-              progress: 0,
-              label: '无下限',
-              impactPoint: { x: impactX, y: impactY },
-            },
-            24,
-          );
-          hazards.push({
-            x: shot.x - shot.width / 2,
-            y: shot.y - 14,
-            w: shot.width,
-            h: 28,
-            id: shot.id,
-            kind: 'bolt',
-            color: '#8cf5ff',
-            active: true,
-            progress: 1,
-            source: shot.source,
-            facing: facingOf(bounceVx),
-            attack: shot.attack,
-            deflected: true,
-            angle: Math.atan2(bounceVy, bounceVx),
-          });
-          continue;
-        }
-      }
-
       if (intersects(area, playerArea)) {
         const boss = this.state.endless === undefined ? this.stage.boss : this.state.endless.boss;
         this.damagePlayer(shot.damage, true, false, facingOf(shot.speed), shot.source === boss ? 'heavy' : 'medium');
@@ -2087,18 +2050,17 @@ export class Battle {
       this.cues.push({ kind: 'guard' });
       this.effect(
         {
-          x: player.x - LIMITLESS_SHIELD_RADIUS,
-          y: player.y + LIMITLESS_SHIELD_OFFSET_Y - LIMITLESS_SHIELD_RADIUS,
-          w: LIMITLESS_SHIELD_RADIUS * 2,
-          h: LIMITLESS_SHIELD_RADIUS * 2,
-          kind: 'guard',
-          ...(state.config.heroId === 'gojo' ? { skillId: 'gojo-infinity' } : {}),
+          x: player.x - 24,
+          y: player.y - 76,
+          w: 48,
+          h: 48,
+          kind: state.config.heroId === 'gojo' ? 'impact' : 'guard',
           color: '#8cf5ff',
-          facing: player.facing,
+          facing: direction,
           progress: 0,
           label: '无下限',
         },
-        24,
+        18,
       );
       return;
     }
@@ -2107,9 +2069,9 @@ export class Battle {
     player.hp = Math.max(0, player.hp - damage);
     player.invulnerable = 42;
     if (!ignoreGuard) {
-      const pose = player.pose;
-      const holdingLimitless = player.hp > 0 && isLimitlessSkill(pose?.skill?.id);
-      if (!holdingLimitless) {
+      const skillId = player.pose?.skill?.id;
+      const holdingSuperArmor = player.hp > 0 && (isLimitlessSkill(skillId) || (skillId !== undefined && SUPER_ARMOR_SKILLS.has(skillId)));
+      if (!holdingSuperArmor) {
         this.stun = 11;
         player.pose = null;
         delete player.movement;

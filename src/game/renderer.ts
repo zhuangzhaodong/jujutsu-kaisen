@@ -1,5 +1,5 @@
 import { drawContactImpact, drawSkillBackdrop, drawSkillEffect, drawSkillWindup, drawSummonAura } from './skill-effects';
-import { drawInfinityShield } from './infinity-shield';
+import { drawHeroScreenOverlay } from './hero-overlays';
 import { drawBlueWarpTrail } from './lapse-blue-effects';
 import { drawLimitlessPalm } from './limitless-effects';
 import { drawLimitlessScreenOverlay } from './limitless-overlay';
@@ -1906,9 +1906,7 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
     drawActorFrame(c, config.heroId, fallback, artFrame, props);
   }
   c.restore();
-  if (config.heroId === 'gojo') {
-    drawInfinityShield(c, state, reducedMotion);
-  } else if (player.guard > 0) {
+  if (player.guard > 0) {
     glow(c, x, y - 43, 52, '#5cbdf4', 0.33);
     ring(c, x, y - 46, 35, 48, '#86e5ff', 1.7, -Math.sin(frame * 0.038) * 0.24);
   }
@@ -1969,7 +1967,17 @@ function paintKnockedEnemy(c: CanvasRenderingContext2D, unit: Enemy, reducedMoti
   c.restore();
 }
 
-function enemy(c: CanvasRenderingContext2D, unit: Enemy, frame: number, reducedMotion: boolean, flash: ActorFlash, amount: number, gaits: BossGaits): void {
+function enemy(
+  c: CanvasRenderingContext2D,
+  unit: Enemy,
+  frame: number,
+  reducedMotion: boolean,
+  flash: ActorFlash,
+  amount: number,
+  heavyFlash: boolean,
+  deform: readonly [number, number],
+  gaits: BossGaits,
+): void {
   const { x, y, facing, kind, phase } = unit;
   const boss = isBossSprite(kind);
   const appearance = unit.appearance ?? kind;
@@ -1995,9 +2003,17 @@ function enemy(c: CanvasRenderingContext2D, unit: Enemy, frame: number, reducedM
           reducedMotion,
         )
       : drawCreatureSprite(target, kind, spriteMotion, spriteFrame, { x, y, facing }, reducedMotion, progress === undefined ? {} : { progress });
+  const [sx, sy] = deform;
   const paint = (target: CanvasRenderingContext2D) => {
+    target.save();
+    if (fall === undefined && (sx !== 1 || sy !== 1)) {
+      target.translate(x, y);
+      target.scale(sx, sy);
+      target.translate(-x, -y);
+    }
     if (fall !== undefined) paintKnockedEnemy(target, unit, reducedMotion);
     else if (!sprite(target)) drawActorFrame(target, appearance, motion, af, { x, y, facing, phase, scale: boss ? 1.19 : 0.82 });
+    target.restore();
   };
   if (!reducedMotion && fall?.phase === 'airborne' && Math.abs(unit.vx) > 1.2) {
     for (const [delay, opacity] of [
@@ -2012,7 +2028,8 @@ function enemy(c: CanvasRenderingContext2D, unit: Enemy, frame: number, reducedM
     }
   }
   paint(c);
-  if (unit.hp > 0) flash.draw(c, x, y, amount, paint);
+  // Hit-flash is mutually exclusive with death state (hp > 0).
+  if (unit.hp > 0 && amount > 0) flash.draw(c, x, y, amount, paint, heavyFlash);
   if (!boss && unit.hp < unit.maxHp && unit.hp > 0) {
     const healthY = y - Math.max(70, CURSES[kind].height + 13);
     c.fillStyle = '#14152a';
@@ -2066,16 +2083,19 @@ export class Renderer {
     const pose = state.player.pose;
     this.cinematics.sample(state);
     const push = reducedMotion ? undefined : this.cinematics.cameraPush(state.frame);
-    const [shakeX, shakeY] = reducedMotion ? [0, 0] : (feedback?.shake ?? [0, 0]);
+    const [shakeX, shakeY, shakeRoll] = reducedMotion ? ([0, 0, 0] as const) : (feedback?.shake ?? ([0, 0, 0] as const));
     const compression =
       pose?.action === 'skill4' && pose.skill?.id !== 'gojo-domain'
         ? Math.sin(Math.PI * clamp(pose.frame / Math.max(1, pose.startup + pose.active + pose.recovery), 0, 1)) * 0.065
         : 0;
-    const edgePadding = Math.max(Math.abs(shakeX) / 240, Math.abs(shakeY) / 175);
+    const edgePadding = Math.max(Math.abs(shakeX) / 240, Math.abs(shakeY) / 175, Math.abs(shakeRoll) * 1.6);
     const zoom = reducedMotion ? 1 : 1 + Math.max(edgePadding, push?.amount ?? compression);
     const focus = clamp((push?.x ?? state.player.x) - camera, 240, 720);
     c.save();
-    c.translate(shakeX, shakeY);
+    // Additive trauma camera shake + roll (<= 2 deg) around viewport center — never accumulated!
+    c.translate(W / 2 + shakeX, H / 2 + shakeY);
+    if (shakeRoll !== 0) c.rotate(shakeRoll);
+    c.translate(-W / 2, -H / 2);
     if (zoom > 1) {
       c.translate(focus, 365);
       c.scale(zoom, zoom);
@@ -2109,23 +2129,51 @@ export class Renderer {
     c.translate(-camera, 0);
     drawSkillBackdrop(c, state.effects, camera, W, H, reducedMotion);
     drawBossDomainBackdrop(c, state.hazards, reducedMotion);
-    const inGojoDomain = state.effects.some((fx) => fx.skillId === 'gojo-domain' && fx.progress > 0.04 && fx.progress < 0.84);
-    if (!inGojoDomain) for (const ledge of state.platforms) platform(c, ledge, theme);
+    const hidePlatforms = state.effects.some(
+      (fx) => (fx.skillId === 'gojo-domain' || fx.skillId === 'yuta-domain') && fx.progress > 0.04 && fx.progress < 0.84,
+    );
+    if (!hidePlatforms) for (const ledge of state.platforms) platform(c, ledge, theme);
     if (state.endless === undefined) hingeGate(c, state.gateX, state.phase === 'gate' || state.phase === 'won', state.frame, theme, state.room);
     for (const area of state.hazards) drawEnemyHazard(c, area, reducedMotion);
     this.drawFallen(c, state, reducedMotion);
     for (const unit of state.enemies) {
       drawEnemyAura(c, unit, state.frame, reducedMotion);
-      enemy(c, unit, state.frame, reducedMotion, this.actorFlash, feedback?.flash(unit.id) ?? 0, this.gaits);
+      enemy(
+        c,
+        unit,
+        state.frame,
+        reducedMotion,
+        this.actorFlash,
+        feedback?.flash(unit.id) ?? 0,
+        feedback?.flashHeavy(unit.id) ?? false,
+        feedback?.deform(unit.id) ?? [1, 1],
+        this.gaits,
+      );
     }
     drawSkillWindup(c, state.player, reducedMotion);
+    const [psx, psy] = feedback?.deform(-1) ?? [1, 1];
+    c.save();
+    if (psx !== 1 || psy !== 1) {
+      c.translate(state.player.x, state.player.y);
+      c.scale(psx, psy);
+      c.translate(-state.player.x, -state.player.y);
+    }
     drawPlayer(c, state, this.heroSprites, reducedMotion, knockoutElapsed);
+    c.restore();
     drawLimitlessPalm(c, state.player, reducedMotion);
+    // Player hit-flash is mutually exclusive with death and late invulnerability blinking.
     const playerFlash = feedback?.flash(-1) ?? 0;
-    if (playerFlash > 0 && state.player.hp > 0) {
-      this.actorFlash.draw(c, state.player.x, state.player.y, playerFlash * 0.78, (target) => {
-        this.heroSprites.draw(target, state, 'hurt', 0.85, reducedMotion);
-      });
+    if (playerFlash > 0 && state.player.hp > 0 && state.player.invulnerable >= 34) {
+      this.actorFlash.draw(
+        c,
+        state.player.x,
+        state.player.y,
+        playerFlash * 0.85,
+        (target) => {
+          this.heroSprites.draw(target, state, 'hurt', 0.85, reducedMotion);
+        },
+        feedback?.flashHeavy(-1) ?? false,
+      );
     }
     for (const fx of state.effects) {
       if (feedback !== undefined && fx.amount !== undefined && (fx.kind === 'impact' || fx.kind === 'hurt')) continue;
@@ -2136,6 +2184,7 @@ export class Renderer {
     if (!reducedMotion) drawSceneLayer(c, stage, 'foreground', camera, state.frame);
     c.restore();
     drawLimitlessScreenOverlay(c, state, camera, W, H, reducedMotion);
+    drawHeroScreenOverlay(c, state, camera, W, H, reducedMotion);
     drawBossCutin(c, state, reducedMotion);
   }
 

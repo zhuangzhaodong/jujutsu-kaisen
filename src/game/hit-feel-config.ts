@@ -1,0 +1,152 @@
+import type { BattleHit } from './types';
+
+export type HitTier = 'light' | 'medium' | 'heavy' | 'ultimate';
+export type HitMaterial = 'blade' | 'lightning' | 'cursed' | 'heavy' | 'blood';
+
+export interface HitFeedbackProfile {
+  readonly hitstopMs: number;
+  readonly shakeOffset: number;
+  readonly shakeDurationMs: number;
+  readonly shakeDecayRate: number;
+  readonly shakeRollDeg: number;
+  readonly flashMs: number;
+  readonly knockbackPx: number;
+  readonly squashDurationMs: number;
+  readonly squashAmount: number;
+  readonly particleCount: number;
+  readonly sfxGainDb: number;
+  readonly size: number;
+}
+
+export const MAX_HITSTOP_MS = 120;
+export const MAX_SHAKE_MS = 300;
+export const HITSTOP_TIME_SCALE = 0.05;
+export const COMBO_DECAY_WINDOW_MS = 1000;
+export const COMBO_DECAY_FACTOR = 0.7;
+
+/**
+ * Parameterized multi-channel combat feedback table mapped from attack power tier.
+ * All durations are real-time milliseconds (frame-rate independent).
+ */
+export const HIT_FEEDBACK_TABLE: Readonly<Record<HitTier, HitFeedbackProfile>> = {
+  light: {
+    hitstopMs: 48,
+    shakeOffset: 3.2,
+    shakeDurationMs: 145,
+    shakeDecayRate: 2.8,
+    shakeRollDeg: 0.25,
+    flashMs: 56,
+    knockbackPx: 26,
+    squashDurationMs: 210,
+    squashAmount: 0.14,
+    particleCount: 22,
+    sfxGainDb: 6,
+    size: 0.88,
+  },
+  medium: {
+    hitstopMs: 74,
+    shakeOffset: 7.4,
+    shakeDurationMs: 210,
+    shakeDecayRate: 2.3,
+    shakeRollDeg: 0.72,
+    flashMs: 72,
+    knockbackPx: 42,
+    squashDurationMs: 245,
+    squashAmount: 0.19,
+    particleCount: 38,
+    sfxGainDb: 7.5,
+    size: 1.04,
+  },
+  heavy: {
+    hitstopMs: 108,
+    shakeOffset: 13.2,
+    shakeDurationMs: 270,
+    shakeDecayRate: 1.85,
+    shakeRollDeg: 1.45,
+    flashMs: 90,
+    knockbackPx: 66,
+    squashDurationMs: 275,
+    squashAmount: 0.22,
+    particleCount: 58,
+    sfxGainDb: 9,
+    size: 1.24,
+  },
+  ultimate: {
+    hitstopMs: 120,
+    shakeOffset: 16,
+    shakeDurationMs: 300,
+    shakeDecayRate: 1.6,
+    shakeRollDeg: 1.9,
+    flashMs: 100,
+    knockbackPx: 80,
+    squashDurationMs: 300,
+    squashAmount: 0.25,
+    particleCount: 78,
+    sfxGainDb: 10,
+    size: 1.36,
+  },
+};
+
+const ULTIMATE_SKILLS = new Set(['gojo-purple', 'gojo-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain']);
+
+export function resolveHitTier(hit: Pick<BattleHit, 'power' | 'skillId' | 'ultimate' | 'crit'>): HitTier {
+  if (hit.ultimate === true || (hit.power === 'heavy' && hit.skillId !== undefined && ULTIMATE_SKILLS.has(hit.skillId))) {
+    return 'ultimate';
+  }
+  if (hit.crit === true && hit.power === 'medium') return 'heavy';
+  return hit.power;
+}
+
+export function resolveHitMaterial(hit: Pick<BattleHit, 'skillId' | 'source' | 'outgoing' | 'power'>): HitMaterial {
+  const id = hit.skillId ?? '';
+  if (!hit.outgoing) return 'blood';
+  if (id.startsWith('yuta-') && id !== 'yuta-speech') return 'blade';
+  if (id === 'gojo-domain') return 'blade';
+  if (id === 'megumi-nue' || id === 'megumi-combination') return 'lightning';
+  if (id === 'gojo-red' || id === 'gojo-purple' || id === 'geto-uzumaki' || id === 'geto-charge') return 'heavy';
+  if (hit.source === 'skill' || hit.source === 'summon') return 'cursed';
+  return hit.power === 'heavy' ? 'heavy' : 'blade';
+}
+
+export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit'>): string {
+  if (hit.crit === true && hit.outgoing) return '#ffe678';
+  switch (hit.skillId ?? '') {
+    case 'gojo-blue':
+      return '#72c8ff';
+    case 'gojo-red':
+      return '#ff425a';
+    case 'gojo-purple':
+      return '#eb94ff';
+    case 'gojo-domain':
+      return '#dff4ff';
+    case 'megumi-nue':
+      return '#ffe885';
+    case 'megumi-dogs':
+    case 'megumi-domain':
+      return '#a985ff';
+    case 'megumi-combination':
+      return '#d5a8ff';
+    case 'megumi-elephant':
+      return '#84e8ff';
+    case 'megumi-toad':
+      return '#98f59d';
+    case 'megumi-serpent':
+    case 'megumi-rabbits':
+      return '#c8b4ff';
+    case 'geto-scout':
+    case 'geto-charge':
+      return '#df98ff';
+    case 'geto-uzumaki':
+      return '#ffd282';
+    case 'yuta-sweep':
+      return '#b4f0ff';
+    case 'yuta-dash':
+      return '#ff96c2';
+    case 'yuta-speech':
+      return '#ff84d8';
+    case 'yuta-domain':
+      return '#ffcce8';
+    default:
+      return hit.outgoing ? '#ffd6a9' : '#ff6b8b';
+  }
+}
