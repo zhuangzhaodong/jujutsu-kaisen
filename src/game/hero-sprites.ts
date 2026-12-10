@@ -310,15 +310,16 @@ export function castPalm(player: Player): readonly [number, number] {
       ];
     }
     const palms = hero === undefined ? undefined : hero === 'gojo' ? gojoPalms[pose.skill.id] : otherPalms[hero][pose.action];
+    const ratio = (manifest?.scale ?? 0.6) / 0.6;
     if (palms !== undefined) {
       const count = palms.length;
       const point = palms[castFrame(pose, count, clip?.phases)];
       if (point !== undefined) {
-        return [player.x + player.facing * point[0] * (1 + bend * 0.28), player.y + point[1] * (1 - bend)];
+        return [player.x + player.facing * point[0] * ratio * (1 + bend * 0.28), player.y + point[1] * ratio * (1 - bend)];
       }
     }
   }
-  return [player.x + 39 * player.facing, player.y - 83];
+  return [player.x + 48 * player.facing, player.y - 102];
 }
 
 function locateClip(loaded: LoadedPack, motion: ActorMotion): { motion: ActorMotion; clip: SpriteClip; image: HTMLImageElement } | undefined {
@@ -386,7 +387,7 @@ export class HeroSprites {
       index = justLaunched ? 0 : frameInPhase(player.vy + 15, 30, count);
     } else if (player.pose !== null && sprite.motion !== 'idle') index = castFrame(player.pose, count, sprite.clip.phases);
     else if (sprite.motion === 'run' || sprite.motion === 'walk') {
-      const stride = sprite.motion === 'run' ? 145 : state.config.heroId === 'gojo' ? 196 : 95;
+      const stride = sprite.motion === 'run' ? 128 : state.config.heroId === 'gojo' ? 176 : 92;
       index = Math.floor(((this.distance % stride) * count) / stride);
     } else index = Math.floor((frame * (sprite.clip.fps ?? 12)) / 60) % count;
 
@@ -396,6 +397,14 @@ export class HeroSprites {
     context.save();
     context.translate(player.x, player.y);
     context.scale(player.facing, 1);
+    if (!reducedMotion && (motion === 'run' || motion === 'walk')) {
+      const speedFrac = Math.min(1, Math.abs(player.vx) / 4.8);
+      context.rotate(speedFrac * (motion === 'run' ? 0.055 : 0.028));
+      context.translate(0, -Math.abs(Math.sin((this.distance / 28) * Math.PI)) * 2.4 * speedFrac);
+    } else if (!reducedMotion && player.pose?.action === 'attack') {
+      const active = player.pose.frame > player.pose.startup && player.pose.frame <= player.pose.startup + player.pose.active;
+      if (active) context.rotate(0.05 + ((player.pose.combo ?? 1) - 1) * 0.025);
+    }
     if (motion === 'idle' && count === 1 && !reducedMotion) {
       // Scale around the feet to keep the standing pose planted.
       context.scale(1, 1 + Math.sin(frame * ((2 * Math.PI) / 210)) * 0.004);

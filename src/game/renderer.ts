@@ -1727,7 +1727,13 @@ function effect(c: CanvasRenderingContext2D, fx: Effect, reduced: boolean): void
             animation?.age ?? 0,
             { x, y: fx.y + h, facing },
             reduced,
-            animation?.style === undefined ? undefined : { style: animation.style },
+            animation === undefined
+              ? undefined
+              : {
+                  ...(animation.style === undefined ? {} : { style: animation.style }),
+                  ...(animation.progress === undefined ? {} : { progress: animation.progress }),
+                  ...(animation.vanishing === undefined ? {} : { vanishing: animation.vanishing }),
+                },
           );
           if (!drawn) drawActorFrame(c, fx.summon, 'strike', progress * 15, { x, y: base, scale: 0.9 + 0.2 * Math.sin(progress * Math.PI), facing });
         }
@@ -1858,8 +1864,17 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
   } else {
     motion = 'idle';
   }
-  oval(c, x, FLOOR + 3, player.grounded ? 25 : 19, player.grounded ? 6 : 4, '#0e1427a8');
-  const props: ActorFrameOptions = { x, y, facing, scale: 0.85 };
+  oval(c, x, FLOOR + 3, player.grounded ? 30 : 22, player.grounded ? 7 : 4.5, '#0e1427a8');
+  // Subtle kinetic footstep dust puffs while walking/sprinting on the floor!
+  if (!reducedMotion && player.grounded && speed > 65 && pose === null) {
+    const stepPhase = (frame * 0.22) % 1;
+    const dir = player.vx !== 0 ? Math.sign(player.vx) : facing;
+    c.save();
+    c.globalAlpha = (1 - stepPhase) * 0.36;
+    oval(c, x - dir * (14 + stepPhase * 22), FLOOR - 2 - stepPhase * 8, 8 + stepPhase * 10, 3.5 + stepPhase * 3, '#c8d4f0');
+    c.restore();
+  }
+  const props: ActorFrameOptions = { x, y, facing, scale: 0.96 };
   if (pose?.skill !== undefined) props.skill = pose.skill.kind;
   const moving = player.movement;
   const releaseAge = pose === null ? 0 : pose.frame - pose.startup;
@@ -1883,7 +1898,7 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
       }
     }
   }
-  if (!reducedMotion && phase === 'fight' && (techniqueStep || lunge || (config.heroId !== 'gojo' && speed > 250))) {
+  if (!reducedMotion && phase === 'fight' && (techniqueStep || lunge || (config.heroId !== 'gojo' && speed > 240))) {
     const drive = techniqueStep ? 1 - (moving.frame / moving.duration) * 0.79 : lunge ? 1 - ((releaseAge - 1) / 8) * 0.85 : 0.35;
     if (techniqueStep || lunge) drawRushInk(c, x, y, direction, drive, frame);
     for (const [distance, opacity] of [
@@ -1915,6 +1930,39 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
     drawActorFrame(c, config.heroId, fallback, artFrame, props);
   }
   c.restore();
+  // Crisp anime crescent swing arc on basic 3-hit normal combos!
+  if (pose !== null && pose.action === 'attack' && releaseAge > 0 && releaseAge <= pose.active + 2) {
+    const swingT = clamp((releaseAge - 1) / Math.max(1, pose.active + 1), 0, 1);
+    const fade = (1 - swingT) ** 1.3;
+    const hitStage = pose.combo ?? 1;
+    const accent = HEROES[config.heroId].color;
+    const radius = 56 + hitStage * 12;
+    const tilt = hitStage === 1 ? -0.35 : hitStage === 2 ? 0.28 : -0.12;
+    c.save();
+    c.translate(x + facing * (22 + hitStage * 6), y - 54);
+    c.scale(facing, 1);
+    c.rotate(tilt);
+    c.globalAlpha = fade * (reducedMotion ? 0.55 : 0.92);
+    c.fillStyle = config.heroId === 'megumi' ? '#070a0ee0' : '#0b0e1ee0';
+    c.beginPath();
+    c.arc(0, 0, radius, -1.15, 0.92);
+    c.arc(-14, 2, radius * 0.72, 0.86, -1.08, true);
+    c.closePath();
+    c.fill();
+    c.fillStyle = accent;
+    c.beginPath();
+    c.arc(2, 0, radius * 0.95, -1.08, 0.84);
+    c.arc(-8, 1, radius * 0.76, 0.78, -1.0, true);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#ffffff';
+    c.beginPath();
+    c.arc(4, 0, radius * 0.9, -0.92, 0.68);
+    c.arc(-1, 0, radius * 0.82, 0.62, -0.84, true);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
   if (player.guard > 0) {
     glow(c, x, y - 43, 52, '#5cbdf4', 0.33);
     ring(c, x, y - 46, 35, 48, '#86e5ff', 1.7, -Math.sin(frame * 0.038) * 0.24);
@@ -2040,7 +2088,7 @@ function enemy(
   // Hit-flash is mutually exclusive with death state (hp > 0).
   if (unit.hp > 0 && amount > 0) flash.draw(c, x, y, amount, paint, heavyFlash);
   if (!boss && unit.hp < unit.maxHp && unit.hp > 0) {
-    const healthY = y - Math.max(70, CURSES[kind].height + 13);
+    const healthY = y - Math.max(82, CURSES[kind].height * 1.18 + 14);
     c.fillStyle = '#14152a';
     c.fillRect(x - width / 2 - 1, healthY, width + 2, 4);
     c.fillStyle = '#ed7e9b';
@@ -2059,8 +2107,19 @@ export class Renderer {
   private nearby = new Map<number, Enemy>();
   private fallen: { started: number; actor: Enemy }[] = [];
 
-  async preloadHero(heroId: HeroId, loadout: readonly Skill[] = HEROES[heroId].skills, stageId?: StageId, endless = false): Promise<void> {
-    const enemies = stageId === undefined || endless ? (Object.keys(CURSES) as EnemyKind[]) : STAGES[stageId].waves.flat();
+  async preloadHero(
+    heroId: HeroId,
+    loadout: readonly Skill[] = HEROES[heroId].skills,
+    stageId?: StageId,
+    endless = false,
+    duelBoss?: EnemyKind,
+  ): Promise<void> {
+    const enemies: EnemyKind[] =
+      stageId === undefined || endless
+        ? (Object.keys(CURSES) as EnemyKind[])
+        : duelBoss !== undefined
+          ? [duelBoss, 'crawler', 'brute', 'shade']
+          : STAGES[stageId].waves.flat();
     // The Culling Game boss can also call a crawler outside the stage's normal waves.
     if (stageId === 'culling') enemies.push('crawler');
     const summons = loadout.flatMap<SummonKind>(({ id, summon }) => {
@@ -2068,13 +2127,14 @@ export class Renderer {
       if (summon === 'dogs') return ['dogs', 'dogs-white'];
       return summon === undefined ? [] : [summon];
     });
+    const bossList: EnemyKind[] = stageId === undefined || endless ? enemies : duelBoss !== undefined ? [duelBoss] : [STAGES[stageId].boss];
     await Promise.all([
       this.heroSprites.preload(heroId),
       preloadUltimatePlate(heroId),
       preloadSkillTextures(loadout),
       preloadCreatureSprites([...enemies, ...summons]),
-      preloadBossSprites(stageId === undefined || endless ? enemies : [STAGES[stageId].boss]),
-      preloadKnockdownSprites(stageId === undefined || endless ? enemies : [...enemies, STAGES[stageId].boss]),
+      preloadBossSprites(bossList),
+      preloadKnockdownSprites(stageId === undefined || endless ? enemies : [...enemies, ...bossList]),
       stageId === undefined ? undefined : preloadStageBackdrop(stageId),
       stageId !== 'shrine' && (endless || stageId === undefined) ? preloadStageBackdrop('shrine') : undefined,
     ]);
@@ -2085,6 +2145,7 @@ export class Renderer {
   }
 
   draw(c: CanvasRenderingContext2D, state: BattleState, reducedMotion = false, knockoutElapsed?: number, feedback?: CombatFeedback): void {
+    this.actorFlash.beginFrame();
     const stage = state.config.stageId;
     const theme = THEMES[stage];
     const camera = state.cameraX;
@@ -2143,7 +2204,8 @@ export class Renderer {
       (fx) => (fx.skillId === 'gojo-domain' || fx.skillId === 'yuta-domain') && fx.progress > 0.04 && fx.progress < 0.84,
     );
     if (!hidePlatforms) for (const ledge of state.platforms) platform(c, ledge, theme);
-    if (state.endless === undefined) hingeGate(c, state.gateX, state.phase === 'gate' || state.phase === 'won', state.frame, theme, state.room);
+    if (state.endless === undefined && state.config.mode !== 'duel')
+      hingeGate(c, state.gateX, state.phase === 'gate' || state.phase === 'won', state.frame, theme, state.room);
     for (const area of state.hazards) drawEnemyHazard(c, area, reducedMotion);
     this.drawFallen(c, state, reducedMotion);
     for (const unit of state.enemies) {

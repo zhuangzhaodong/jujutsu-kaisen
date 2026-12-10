@@ -92,9 +92,21 @@ function warningGround(c: Canvas, hazard: Hazard, progress: number, ink: EnemyIn
 function projectile(c: Canvas, hazard: Hazard, source: EnemyKind, facing: Facing, reduced: boolean): void {
   c.translate(hazard.w / 2, -hazard.h / 2 + 3);
   c.scale(facing, 1);
-  if (source === 'sukuna') {
-    orb(c, 0, 0, hazard.w * 0.36, fireInk);
-    flaringArrow(c, hazard.w * 1.95, hazard.h * 0.67, fireInk, reduced);
+  if (source === 'sukuna' && hazard.attack === BOSS_TECHNIQUE.sukunaDismantle) {
+    // 宿傩「解」飞行无形斩击刃！
+    c.fillStyle = '#0d0408cc';
+    c.beginPath();
+    c.moveTo(hazard.w * 0.65, 0);
+    c.quadraticCurveTo(0, -hazard.h * 1.45, -hazard.w * 0.55, -hazard.h * 0.72);
+    c.quadraticCurveTo(-hazard.w * 0.12, 0, -hazard.w * 0.55, hazard.h * 0.72);
+    c.quadraticCurveTo(0, hazard.h * 1.45, hazard.w * 0.65, 0);
+    c.closePath();
+    c.fill();
+    shard(c, -hazard.w * 0.25, 0, hazard.w * 0.92, -hazard.h * 0.36, 0.52, '#ff4566');
+    shard(c, -hazard.w * 0.15, 0, hazard.w * 0.86, 0, 0.28, '#fff2f4');
+  } else if (source === 'sukuna') {
+    orb(c, 0, 0, hazard.w * 0.42, fireInk);
+    flaringArrow(c, hazard.w * 2.15, hazard.h * 0.78, fireInk, reduced);
   } else {
     const ink = palette[source];
     orb(c, 0, 0, hazard.w * 0.39, ink);
@@ -152,6 +164,15 @@ function activeHazard(c: Canvas, kind: Hazard['kind'], source: EnemyKind, fire: 
 
 function drawBossStrike(c: Canvas, hazard: Hazard, art: AttackShape): boolean {
   switch (hazard.attack ?? 0) {
+    case BOSS_TECHNIQUE.calamityMelee:
+    case BOSS_TECHNIQUE.hanamiMelee:
+    case BOSS_TECHNIQUE.mahitoMelee:
+    case BOSS_TECHNIQUE.kenjakuMelee:
+      slashRakes(c, art, 2, -0.34);
+      return true;
+    case BOSS_TECHNIQUE.sukunaMelee:
+      slashRakes(c, art, art.reduced ? 2 : 3, -0.46);
+      return true;
     case BOSS_TECHNIQUE.calamityRush:
       slashRakes(c, art, 3, -0.49);
       return true;
@@ -186,10 +207,11 @@ function drawBossStrike(c: Canvas, hazard: Hazard, art: AttackShape): boolean {
       carvingCuts(c, art, true);
       return true;
     case BOSS_TECHNIQUE.sukunaCleave:
-      slashRakes(c, art, art.reduced ? 2 : 4, -0.78);
+      slashRakes(c, art, art.reduced ? 2 : 5, -0.78);
+      if (hazard.kind === 'field') carvingCuts(c, art, false);
       return true;
     case BOSS_TECHNIQUE.sukunaFire:
-      if (hazard.kind === 'field') verticalBloom(c, art, -0.7);
+      if (hazard.kind === 'field') verticalBloom(c, art, -0.78);
       return true;
     case BOSS_TECHNIQUE.sukunaDomain:
       carvingCuts(c, art, true);
@@ -213,15 +235,15 @@ export function drawBossDomainBackdrop(c: Canvas, hazards: readonly Hazard[], re
   if (zone === undefined) return;
   const { x, y, w, h, progress, active } = zone;
   const shrine = zone.attack === BOSS_TECHNIQUE.sukunaDomain;
-  const strength = active ? 0.81 : 0.33 + 0.23 * progress;
+  const strength = active ? 0.86 : 0.36 + 0.28 * progress;
   const color = shrine ? shrineInk : palette.mahito;
   c.save();
   c.translate(x, y + h - 4);
   c.globalAlpha = reduced ? strength * 0.72 : strength;
   const veil = c.createLinearGradient(0, -h, 0, 0);
   veil.addColorStop(0, '#13102000');
-  veil.addColorStop(0.42, shrine ? '#1d1119ba' : '#140d2cda');
-  veil.addColorStop(1, shrine ? '#4a192268' : '#3f20596a');
+  veil.addColorStop(0.38, shrine ? '#2a0b12cc' : '#140d2cda');
+  veil.addColorStop(1, shrine ? '#580e1ca8' : '#3f20596a');
   c.beginPath();
   c.moveTo(0, 0);
   c.bezierCurveTo(0, -h * 1.18, w, -h * 1.18, w, 0);
@@ -234,11 +256,36 @@ export function drawBossDomainBackdrop(c: Canvas, hazards: readonly Hazard[], re
     c.globalAlpha *= reduced ? 0.34 : 0.64;
     domainHands(c, { width: w, height: h, ink: color, progress, seed: zone.id, reduced });
   } else {
-    c.globalAlpha *= 0.61;
-    for (let index = 0; index < (reduced ? 3 : 8); index++) {
-      const start = w * (0.09 + seed01(zone.id * 3 + index) * 0.81);
-      const end = w * (0.12 + seed01(zone.id * 53 + index) * 0.76);
-      line(c, start, -h * (0.08 + index * 0.075), end, -h * 0.19, index % 3 === 0 ? color.core : color.edge, 1.2);
+    // Iconic Malevolent Shrine (伏魔御厨子) crimson-black pagoda silhouette rising behind Sukuna!
+    const cx = w * 0.5;
+    const sw = Math.min(w * 0.56, 260);
+    const sh = Math.min(h * 0.88, 220);
+    c.fillStyle = '#120408cc';
+    c.beginPath();
+    c.moveTo(cx - sw * 0.48, 0);
+    c.lineTo(cx - sw * 0.34, -sh * 0.56);
+    c.lineTo(cx - sw * 0.58, -sh * 0.64);
+    c.quadraticCurveTo(cx, -sh * 0.82, cx + sw * 0.58, -sh * 0.64);
+    c.lineTo(cx + sw * 0.34, -sh * 0.56);
+    c.lineTo(cx + sw * 0.48, 0);
+    c.closePath();
+    c.fill();
+    // Upper shrine roof eaves
+    c.fillStyle = '#1d060ce0';
+    c.beginPath();
+    c.moveTo(cx - sw * 0.44, -sh * 0.68);
+    c.quadraticCurveTo(cx, -sh * 1.04, cx + sw * 0.44, -sh * 0.68);
+    c.lineTo(cx + sw * 0.24, -sh * 0.62);
+    c.lineTo(cx - sw * 0.24, -sh * 0.62);
+    c.closePath();
+    c.fill();
+    // Glowing crimson inner maw
+    disc(c, cx, -sh * 0.26, sw * 0.14, sh * 0.2, '#b8163288');
+    c.globalAlpha *= 0.72;
+    for (let index = 0; index < (reduced ? 4 : 10); index++) {
+      const start = w * (0.06 + seed01(zone.id * 3 + index) * 0.88);
+      const end = w * (0.08 + seed01(zone.id * 53 + index) * 0.84);
+      line(c, start, -h * (0.08 + index * 0.08), end, -h * 0.22, index % 3 === 0 ? color.core : color.edge, 1.5);
     }
   }
   c.restore();

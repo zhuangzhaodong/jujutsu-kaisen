@@ -205,13 +205,31 @@ export class CombatFeedback {
 
 export class ActorFlash {
   private buffer: HTMLCanvasElement | undefined;
+  private blits = 0;
+
+  beginFrame(): void {
+    this.blits = 0;
+  }
 
   draw(c: CanvasRenderingContext2D, x: number, y: number, opacity: number, sprite: (target: CanvasRenderingContext2D) => void, rim = false): void {
     if (opacity <= 0.025 || typeof document === 'undefined') return;
+    // Cap expensive offscreen silhouette blits to 3 per frame so multi-hit AoE waves never lag!
+    if (this.blits >= 3) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = opacity * 0.45;
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.ellipse(x, y - 54, 34, 52, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+      return;
+    }
+    this.blits++;
     if (this.buffer === undefined) {
       this.buffer = document.createElement('canvas');
-      this.buffer.width = 288;
-      this.buffer.height = 256;
+      this.buffer.width = 320;
+      this.buffer.height = 290;
     }
     const tile = this.buffer.getContext('2d');
     if (tile === null) return;
@@ -230,7 +248,7 @@ export class ActorFlash {
     c.save();
     if (rim && opacity > 0.35) {
       c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = opacity * 0.42;
+      c.globalAlpha = opacity * 0.38;
       c.drawImage(this.buffer, left - 2, top);
       c.drawImage(this.buffer, left + 2, top);
       c.globalCompositeOperation = 'source-over';

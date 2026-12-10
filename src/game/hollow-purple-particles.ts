@@ -101,42 +101,44 @@ export function drawPurpleFlares(c: Canvas, { x, y, radius, age, power, tint, se
 
 export function drawPurpleFractures(c: Canvas, { x, y, radius, age, power, tint, seed, reduced }: Fracture): void {
   if (power < 0.02) return;
-  const count = reduced ? 2 : 7;
-  const cycle = reduced ? 0 : Math.floor(age * 0.36);
+  const count = reduced ? 2 : 5;
   c.save();
   if (!reduced) c.globalCompositeOperation = 'lighter';
-  c.globalAlpha *= power * (reduced ? 0.68 : 1);
-  c.lineJoin = 'bevel';
+  c.globalAlpha *= power * (reduced ? 0.56 : 0.88);
   c.lineCap = 'round';
   for (let i = 0; i < count; i++) {
-    const serial = seed + i * 39.85 + cycle * 41.9;
-    const phase = (i * TAU) / count + seed01(serial) * (TAU / count) + age * 0.026;
-    const sx = Math.cos(phase);
-    const sy = Math.sin(phase) * 0.85;
-    const reach = radius * (1.22 + seed01(serial + 2) * 1.72);
-    const elbowX = x + sx * reach * 0.58 - sy * radius * 0.34;
-    const elbowY = y + sy * reach * 0.58 + sx * radius * 0.34;
-    const fork = (i % 2 === 0 ? 1 : -1) * (0.22 + seed01(serial + 4) * 0.52) * radius;
+    const serial = seed + i * 37.4;
+    const baseAngle = (i * TAU) / count + age * (i % 2 === 0 ? 0.055 : -0.042) + seed01(serial) * 1.4;
+    const arcSpan = 0.72 + seed01(serial + 2) * 0.65;
+    const r0 = radius * (0.86 + seed01(serial + 4) * 0.24);
+    const r1 = radius * (1.06 + seed01(serial + 6) * 0.34);
+    const r2 = radius * (0.94 + seed01(serial + 8) * 0.28);
+    const a0 = baseAngle;
+    const am = baseAngle + arcSpan * 0.52;
+    const a1 = baseAngle + arcSpan;
+    const sx = x + Math.cos(a0) * r0;
+    const sy = y + Math.sin(a0) * r0 * 0.88;
+    const cx = x + Math.cos(am) * r1;
+    const cy = y + Math.sin(am) * r1 * 0.88;
+    const ex = x + Math.cos(a1) * r2;
+    const ey = y + Math.sin(a1) * r2 * 0.88;
+
     c.beginPath();
-    c.moveTo(x + sx * radius * 0.64, y + sy * radius * 0.66);
-    c.lineTo(x + sx * reach * 0.4 + sy * fork, y + sy * reach * 0.4 - sx * fork);
-    c.lineTo(elbowX, elbowY);
-    c.lineTo(x + sx * reach * 0.8 + sy * fork * 0.14, y + sy * reach * 0.8 - sx * fork * 0.14);
-    c.lineTo(x + sx * reach, y + sy * reach);
+    c.moveTo(sx, sy);
+    c.quadraticCurveTo(cx, cy, ex, ey);
+    c.lineWidth = 4.6 + seed01(serial + 10) * 2.8;
+    c.strokeStyle = tint.body + '70';
+    c.stroke();
+
+    c.lineWidth = 2.0 + seed01(serial + 11) * 1.0;
+    c.strokeStyle = tint.lit + 'dd';
+    c.stroke();
+
     if (!reduced) {
-      c.moveTo(elbowX, elbowY);
-      c.lineTo(elbowX - sy * fork * 0.58 + sx * radius * 0.28, elbowY + sx * fork * 0.58 + sy * radius * 0.28);
-      c.lineTo(elbowX - sy * fork * 1.4 + sx * radius * 0.42, elbowY + sx * fork * 1.4 + sy * radius * 0.42);
+      c.lineWidth = 0.9;
+      c.strokeStyle = '#ffffff';
+      c.stroke();
     }
-    c.lineWidth = 5.4 + seed01(serial + 8) * Math.min(radius * 0.085, 5.2);
-    c.strokeStyle = tint.body + '7a';
-    c.stroke();
-    c.lineWidth = 2.6 + seed01(serial + 9) * 1.4;
-    c.strokeStyle = tint.lit;
-    c.stroke();
-    c.lineWidth = reduced ? 1.1 : 1.45;
-    c.strokeStyle = '#ffffff';
-    c.stroke();
   }
   c.restore();
 }

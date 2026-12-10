@@ -71,7 +71,7 @@ export function endlessEncounter(wave: number, random: () => number) {
   }
   if (wave === 2) return { boss, enemies: shuffled(['crawler', 'leaper', random() < 0.5 ? 'crawler' : 'shade'] as const, random), healthScale, damageScale };
   const enemies = [...sample<readonly EnemyKind[]>(mixedGroups, random)];
-  const extra = Math.min(4, Math.floor((wave - 2) / 3));
+  const extra = Math.min(3, Math.floor((wave - 2) / 3));
   for (let index = 0; index < extra; index++) enemies.push(sample(reinforcements, random));
   return { boss, enemies: shuffled(enemies, random), healthScale, damageScale };
 }

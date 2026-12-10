@@ -2,7 +2,8 @@ export const HERO_IDS = ['gojo', 'megumi', 'geto', 'yuta'] as const;
 export type HeroId = (typeof HERO_IDS)[number];
 export const STAGE_IDS = ['school', 'kyoto', 'shibuya', 'culling', 'shrine'] as const;
 export type StageId = (typeof STAGE_IDS)[number];
-export type BossId = 'calamity' | 'hanami' | 'mahito' | 'kenjaku' | 'sukuna';
+export const BOSS_IDS = ['sukuna', 'mahito', 'hanami', 'kenjaku', 'calamity'] as const;
+export type BossId = (typeof BOSS_IDS)[number];
 export type EnemyKind = 'crawler' | 'leaper' | 'sentry' | 'brute' | 'shade' | BossId;
 export type UpgradeId = 'blackFlash' | 'momentum' | 'output' | 'efficiency' | 'refinement' | 'reverse' | 'ward' | 'rupture';
 export type Action = 'attack' | 'jump' | 'skill1' | 'skill2' | 'skill3' | 'skill4';
@@ -12,7 +13,7 @@ export type Facing = -1 | 1;
 export type SkillKind = 'guard' | 'pull' | 'repulse' | 'beam' | 'summon' | 'swarm' | 'ritual' | 'burst' | 'dash' | 'sweep' | 'speech' | 'heal';
 export type SummonKind = 'dogs' | 'dogs-white' | 'nue' | 'serpent' | 'toad' | 'elephant' | 'rabbits' | 'mahoraga' | 'spirit' | 'rika';
 export type SummonMotion = 'idle' | 'walk' | 'warn' | 'strike' | 'recover';
-export type SummonAttackStyle = 0 | 1 | 2;
+export type SummonAttackStyle = 0 | 1 | 2 | 3;
 
 export interface Box {
   x: number;
@@ -70,7 +71,8 @@ export interface RunConfig {
   heroId: HeroId;
   stageId: StageId;
   loadout: readonly Skill[];
-  mode?: 'endless';
+  mode?: 'endless' | 'duel';
+  duelBoss?: BossId;
   seed?: number;
 }
 export interface EndlessState {
@@ -105,6 +107,7 @@ export interface Body {
 }
 export interface Player extends Body {
   energy: number;
+  maxEnergy: number;
   grounded: boolean;
   guard: number;
   invulnerable: number;
@@ -198,7 +201,7 @@ export interface Effect extends Box {
   progress: number;
   facing: Facing;
   summon?: SummonKind;
-  summonAnimation?: { age: number; motion: SummonMotion; style?: SummonAttackStyle };
+  summonAnimation?: { age: number; motion: SummonMotion; style?: SummonAttackStyle; vanishing?: number; progress?: number };
   attackStyle?: SummonAttackStyle;
   skillId?: string;
   enhanced?: boolean;

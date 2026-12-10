@@ -23,19 +23,15 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react';
-import getoPortrait from '@/assets/portraits/geto.webp';
-import gojoPortrait from '@/assets/portraits/gojo.webp';
-import megumiPortrait from '@/assets/portraits/megumi.webp';
-import yutaPortrait from '@/assets/portraits/yuta.webp';
+import { HERO_PORTRAITS } from '@/portraits';
 import type { BattleHud, Joystick } from './BattleView';
 import { CURSES, HEROES, STAGES } from './data';
 import { endlessSkillCooldown, endlessSkillCost } from './endless';
 import { EndlessUpgrade, EndlessUpgradeHistory } from './EndlessUpgrade';
-import { SKILL_ACTIONS, type Action, type HeroId, type RunConfig, type SkillKind, type UpgradeId } from './types';
+import { SKILL_ACTIONS, type Action, type RunConfig, type SkillKind, type UpgradeId } from './types';
 import './BattleHud.css';
 
 const keyLabels = ['U', 'I', 'O', 'P'];
-const portraits: Record<HeroId, string> = { gojo: gojoPortrait, megumi: megumiPortrait, geto: getoPortrait, yuta: yutaPortrait };
 const skillIcons: Record<SkillKind, LucideIcon> = {
   guard: Diamond,
   pull: Orbit,
@@ -50,11 +46,7 @@ const skillIcons: Record<SkillKind, LucideIcon> = {
   speech: AudioLines,
   heal: Circle,
 };
-const domainIcons: Partial<Record<string, LucideIcon>> = {
-  'gojo-domain': Maximize,
-  'megumi-domain': Maximize,
-  'yuta-domain': Maximize,
-};
+const domainIcons: Partial<Record<string, LucideIcon>> = { 'gojo-domain': Maximize, 'megumi-domain': Maximize, 'yuta-domain': Maximize };
 
 interface BattleInterfaceProps {
   canvas: RefObject<HTMLCanvasElement>;
@@ -104,7 +96,9 @@ export function BattleInterface({
   const map = STAGES[config.stageId];
   const hero = HEROES[config.heroId];
   const run = hud.endless;
-  const boss = run?.boss ?? null;
+  const duel = config.mode === 'duel';
+  const duelBoss = duel ? (config.duelBoss ?? map.boss) : null;
+  const boss = duelBoss ?? run?.boss ?? null;
   const bossName = boss === null ? map.bossName : CURSES[boss].name;
   const notice = ready ? [hud.notice, upgradeNotice].filter(Boolean).join(' ｜ ') : '载入角色动作…';
   const buttons = useRef<HTMLDivElement>(null);
@@ -121,8 +115,8 @@ export function BattleInterface({
     });
   }, [blocked, hud.cooldowns, reducedMotion]);
   const actions = [
-    { action: 'attack', label: '普攻', key: 'J', icon: HandFist, color: '#f1f1fa', cool: 0, full: 0, cost: 0 },
-    { action: 'jump', label: '跳跃', key: 'K', icon: ArrowUp, color: '#adc3eb', cool: 0, full: 0, cost: 0 },
+    { action: 'attack', label: '普攻', key: 'J', icon: HandFist, color: '#f6f4ff', cool: 0, full: 0, cost: 0, ultimate: false },
+    { action: 'jump', label: '跳跃', key: 'K', icon: ArrowUp, color: '#8ec5ff', cool: 0, full: 0, cost: 0, ultimate: false },
     ...config.loadout.flatMap((skill, index) => {
       const action = SKILL_ACTIONS[index];
       if (action === undefined) return [];
@@ -134,8 +128,9 @@ export function BattleInterface({
           icon: domainIcons[skill.id] ?? (skill.summon === 'dogs' ? PawPrint : skill.summon === 'nue' ? Bird : skillIcons[skill.kind]),
           color: skill.color,
           cool: hud.cooldowns[index] ?? 0,
-          full: endlessSkillCooldown(skill.cooldown, run?.upgrades.refinement),
-          cost: endlessSkillCost(skill.cost, run?.upgrades.efficiency),
+          full: duel ? Math.max(24, Math.round(skill.cooldown * 0.45)) : endlessSkillCooldown(skill.cooldown, run?.upgrades.refinement),
+          cost: duel ? Math.max(4, Math.round(skill.cost * 0.75)) : endlessSkillCost(skill.cost, run?.upgrades.efficiency),
+          ultimate: index === 3,
         },
       ];
     }),
@@ -144,11 +139,11 @@ export function BattleInterface({
   return (
     <main className="battle-root" style={{ '--stage-accent': map.color } as CSSProperties}>
       <div className="battle-surface" data-testid="battle-surface" data-blocked={blocked || undefined}>
-        <canvas ref={canvas} aria-label={run === undefined ? map.title : '无尽试炼'} aria-busy={!ready} />
+        <canvas ref={canvas} aria-label={duel ? `单挑对决 ${bossName}` : run === undefined ? map.title : '无尽试炼'} aria-busy={!ready} />
         <div className="battle-header">
           <div className="fighter-hud">
             <span className="hud-portrait" style={{ borderColor: hero.color }}>
-              <img src={portraits[hero.id]} alt="" />
+              <img src={HERO_PORTRAITS[hero.id]} alt="" />
             </span>
             <div className="fighter-vitals">
               <strong>{hero.name}</strong>
@@ -161,14 +156,19 @@ export function BattleInterface({
                 </small>
               </div>
               <div className="vital-row">
-                <div className="bar energy" role="meter" aria-label="咒力" aria-valuenow={hud.energy} aria-valuemin={0} aria-valuemax={100}>
-                  <i style={{ width: `${String(hud.energy)}%` }} />
+                <div className="bar energy" role="meter" aria-label="咒力" aria-valuenow={hud.energy} aria-valuemin={0} aria-valuemax={hud.maxEnergy}>
+                  <i style={{ width: `${String(Math.min(100, (100 * hud.energy) / Math.max(1, hud.maxEnergy)))}%` }} />
                 </div>
-                <small aria-hidden="true">{hud.energy}</small>
+                <small aria-hidden="true">{duel ? `${String(hud.energy)}/${String(hud.maxEnergy)}` : hud.energy}</small>
               </div>
             </div>
           </div>
-          {run === undefined ? (
+          {duel ? (
+            <div className="room-indicator duel-indicator" data-testid="battle-room">
+              <strong>单挑对决 · VS</strong>
+              <span>短冷却 · 高咒力</span>
+            </div>
+          ) : run === undefined ? (
             <div className="room-indicator" data-testid="battle-room">
               <strong>{map.title}</strong>
               {hud.phase === 'gate' ? '向右穿过结界' : hud.bossMax > 0 ? '首领战' : `剩余 ${String(hud.pending)} · 待刷 ${String(hud.waves)} 波`}
@@ -226,19 +226,22 @@ export function BattleInterface({
                 className={stickView === null ? 'joystick' : 'joystick active'}
                 style={stickView === null ? undefined : { left: stickView.x, top: stickView.y }}
               >
-                <ChevronLeft className="stick-left" size={13} aria-hidden="true" />
-                <ChevronRight className="stick-right" size={13} aria-hidden="true" />
+                <ChevronLeft className="stick-left" size={14} aria-hidden="true" />
+                <ChevronRight className="stick-right" size={14} aria-hidden="true" />
                 <span style={{ transform: `translateX(${String((stickView?.delta ?? 0) * 24)}px)` }} />
               </div>
             </div>
             <div className="battle-buttons" ref={buttons}>
-              {actions.map(({ action, label, key, icon: Icon, color, cool, full, cost }) => (
+              {actions.map(({ action, label, key, icon: Icon, color, cool, full, cost, ultimate }) => (
                 <button
                   key={action}
                   type="button"
                   data-testid={`action-${action}`}
                   aria-label={`${label} ${key}`}
                   aria-keyshortcuts={action === 'jump' ? 'K Space' : key}
+                  data-action={action}
+                  data-ultimate={ultimate || undefined}
+                  data-ready={(cool === 0 && cost <= hud.energy && action !== 'attack' && action !== 'jump') || undefined}
                   data-cooling={cool > 0 || undefined}
                   data-low-energy={(cool === 0 && cost > hud.energy) || undefined}
                   style={{ '--action-color': color, '--cooldown-progress': `${String((100 * cool) / Math.max(1, full))}%` } as CSSProperties}
@@ -258,7 +261,7 @@ export function BattleInterface({
                       {key}
                     </kbd>
                   )}
-                  <Icon size={20} aria-hidden="true" />
+                  <Icon size={action === 'attack' ? 24 : 20} aria-hidden="true" />
                   <span>{cool > 0 ? `${String(Math.ceil(cool / 60))} 秒` : label}</span>
                 </button>
               ))}
@@ -276,7 +279,7 @@ export function BattleInterface({
                 继续
               </button>
               <button type="button" data-testid="exit-battle" onClick={onExit}>
-                {run === undefined ? '返回地图' : '保存并返回首页'}
+                {duel ? '返回单挑界面' : run === undefined ? '返回地图' : '保存并返回首页'}
               </button>
               {run !== undefined && Object.keys(run.upgrades).length > 0 && (
                 <details className="pause-upgrades">

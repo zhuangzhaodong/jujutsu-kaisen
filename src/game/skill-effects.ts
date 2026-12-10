@@ -70,22 +70,28 @@ export function drawSummonAura(c: Canvas, fx: Effect, x: number, base: number, r
   const isMegumi = !isRika && !isCurse;
   const pulse = reduced ? 1 : 1 + Math.sin(fx.progress * TAU * 2) * 0.14;
 
+  const vanish = fx.summonAnimation?.vanishing ?? 0;
+  const vanishFade = Math.max(0, 1 - vanish);
+
   if (isNue) {
     // Nue flies in the sky: shadow belongs on the actual ground (FLOOR = 448), tiny and subtle!
     const FLOOR = 448;
     const alt = Math.max(0, FLOOR - (fx.y + fx.h));
-    const rx = Math.max(10, 19 - alt * 0.055);
-    const ry = Math.max(2.1, 3.8 - alt * 0.011);
+    const rx = Math.max(10, 19 - alt * 0.055) * (0.4 + 0.6 * vanishFade);
+    const ry = Math.max(2.1, 3.8 - alt * 0.011) * (0.4 + 0.6 * vanishFade);
     c.save();
-    c.globalAlpha *= Math.max(0.28, 0.56 - alt * 0.0018);
+    c.globalAlpha *= Math.max(0.28, 0.56 - alt * 0.0018) * vanishFade;
     disc(c, x, FLOOR + 2, rx, ry, '#030508');
     c.restore();
     drawSummonEntrance(c, fx, x, base, reduced);
     return;
   }
 
-  const width = isRika ? 46 : isCurse ? 34 : isDog ? 50 : 40;
-  disc(c, x, base + 2, width, 8 * pulse, isRika ? '#4f2548b4' : isMegumi ? '#030508dc' : '#0b061cd8');
+  const width = (isRika ? 46 : isCurse ? 34 : isDog ? 54 : 44) * (vanish > 0 ? 1.15 - vanish * 0.72 : 1);
+  c.save();
+  c.globalAlpha *= vanish > 0 ? Math.max(0.08, vanishFade * 1.15) : 1;
+  disc(c, x, base + 2, width, 8 * pulse * (vanish > 0 ? 0.5 + 0.5 * vanishFade : 1), isRika ? '#4f2548b4' : isMegumi ? '#030508dc' : '#0b061cd8');
+  c.restore();
   drawSummonEntrance(c, fx, x, base, reduced);
   if (isMegumi) return;
   if (drawCompanionSheet(c, fx, x, base, reduced)) return;

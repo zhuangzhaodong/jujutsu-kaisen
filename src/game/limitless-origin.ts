@@ -4,10 +4,10 @@ export const GOJO_BLUE_HOLD = 58;
 export const GOJO_BLUE_LAND = 20;
 
 export const LIMITLESS_RELEASE_PALMS = {
-  'gojo-blue': [35, -75],
-  'gojo-red': [42, -80],
-  'gojo-purple': [47, -74],
-  'gojo-domain': [40, -81],
+  'gojo-blue': [43, -92],
+  'gojo-red': [52, -98],
+  'gojo-purple': [58, -91],
+  'gojo-domain': [49, -100],
 } as const;
 
 export type LimitlessSkill = keyof typeof LIMITLESS_RELEASE_PALMS;

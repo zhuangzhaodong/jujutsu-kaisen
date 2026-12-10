@@ -161,33 +161,32 @@ export function drawOrbitalBridge(c: Canvas, ax: number, ay: number, bx: number,
   if (dist < 4) return;
   const nx = -dy / dist;
   const ny = dx / dist;
-  const arcs = reduced ? 1 : 3;
+  const strands = reduced ? 1 : 2;
 
   c.save();
   if (!reduced) c.globalCompositeOperation = 'lighter';
-  c.globalAlpha *= intensity;
+  c.globalAlpha *= intensity * 0.85;
   c.lineCap = 'round';
-  c.lineJoin = 'round';
-  for (let a = 0; a < arcs; a++) {
-    const step = Math.floor(age * 0.65) + a * 17;
-    const grad = c.createLinearGradient(ax, ay, bx, by);
-    grad.addColorStop(0, '#5cd6ff');
-    grad.addColorStop(0.5, '#f294ff');
-    grad.addColorStop(1, '#ff4558');
+  const grad = c.createLinearGradient(ax, ay, bx, by);
+  grad.addColorStop(0, '#5cd6ff');
+  grad.addColorStop(0.5, '#f294ff');
+  grad.addColorStop(1, '#ff4558');
+
+  for (let s = 0; s < strands; s++) {
+    const sign = s === 0 ? 1 : -1;
+    const wave = Math.sin(age * 0.24 + s * Math.PI) * dist * 0.22 * sign;
+    const c1x = ax + dx * 0.33 + nx * wave;
+    const c1y = ay + dy * 0.33 + ny * wave;
+    const c2x = ax + dx * 0.67 - nx * wave;
+    const c2y = ay + dy * 0.67 - ny * wave;
     c.beginPath();
     c.moveTo(ax, ay);
-    const segments = 6;
-    for (let s = 1; s < segments; s++) {
-      const t = s / segments;
-      const jitter = (seed01(step * 13.7 + s * 29.1 + a * 7.3) - 0.5) * dist * 0.36;
-      c.lineTo(ax + dx * t + nx * jitter, ay + dy * t + ny * jitter);
-    }
-    c.lineTo(bx, by);
+    c.bezierCurveTo(c1x, c1y, c2x, c2y, bx, by);
     c.strokeStyle = grad;
-    c.lineWidth = a === 0 ? 5.2 : 3.2;
+    c.lineWidth = s === 0 ? 6.5 : 4.0;
     c.stroke();
-    c.strokeStyle = '#ffffff';
-    c.lineWidth = a === 0 ? 1.8 : 1.1;
+    c.strokeStyle = '#ffffffcc';
+    c.lineWidth = s === 0 ? 1.8 : 1.1;
     c.stroke();
   }
   c.restore();

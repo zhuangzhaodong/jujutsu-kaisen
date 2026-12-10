@@ -6,8 +6,9 @@ import { HEROES, STAGES } from '@/game/data';
 import { Battle } from '@/game/engine';
 import { checkpointConfig, readEndlessCheckpoint, writeEndlessCheckpoint, type EndlessCheckpoint } from '@/game/endless-checkpoint';
 import { STAGE_BACKDROPS } from '@/game/stage-art';
-import { HERO_IDS, STAGE_IDS, type HeroId, type RunConfig, type StageId } from '@/game/types';
+import { HERO_IDS, STAGE_IDS, type BossId, type HeroId, type RunConfig, type StageId } from '@/game/types';
 import { Briefing, MenuHome, ReplaceEndlessDialog, type MenuScreen } from './Briefing';
+import { DuelResults, DuelSelection, type DuelResult } from './DuelSelection';
 import { EndlessResults, type EndlessResult } from './EndlessResults';
 import { MapSelection } from './MapSelection';
 import { RosterSelection } from './RosterSelection';
@@ -26,7 +27,7 @@ interface Profile {
 const storageKey = 'jujutsu-fan-game-save-v1';
 const defaultProfile: Profile = { hero: 'gojo', stagesCleared: [], summon: '', reducedMotion: false, comboAssist: false, endlessBest: 0 };
 
-type Result = EndlessResult | { mode: 'story'; stage: StageId; won: boolean };
+type Result = EndlessResult | DuelResult | { mode: 'story'; stage: StageId; won: boolean };
 
 function readProfile(): Profile {
   try {
@@ -62,6 +63,7 @@ export default function App() {
   const [profile, setProfile] = useState(readProfile);
   const [tab, setTab] = useState<MenuScreen>('home');
   const [stage, setStage] = useState<StageId>(() => currentStage(readProfile()));
+  const [duelBoss, setDuelBoss] = useState<BossId>('sukuna');
   const [battle, setBattle] = useState<Battle | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [sequence, setSequence] = useState(0);
@@ -97,6 +99,12 @@ export default function App() {
     if (!canPlay(id, profile)) return;
     setStage(id);
     startBattle({ heroId: profile.hero, stageId: id, loadout });
+  }
+
+  function playDuel(boss: BossId = duelBoss) {
+    setDuelBoss(boss);
+    const duelStage = STAGE_IDS.find((id) => STAGES[id].boss === boss) ?? 'shrine';
+    startBattle({ heroId: profile.hero, stageId: duelStage, loadout, mode: 'duel', duelBoss: boss });
   }
 
   function openEndless(config: RunConfig, previous: EndlessCheckpoint | null, restore: boolean) {
@@ -148,6 +156,22 @@ export default function App() {
   function finish(won: boolean, retired = false) {
     if (battle === null) return;
     const { config, endless, frame } = battle.state;
+    if (config.mode === 'duel') {
+      if (retired) {
+        setTab('duel');
+      } else {
+        setResult({
+          mode: 'duel',
+          hero: config.heroId,
+          boss: config.duelBoss ?? STAGES[config.stageId].boss,
+          stage: config.stageId,
+          won,
+          seconds: Math.max(1, Math.floor(frame / 60)),
+        });
+      }
+      setBattle(null);
+      return;
+    }
     if (config.mode === 'endless') {
       const cleared = endless?.cleared ?? 0;
       const best = Math.max(profile.endlessBest, cleared);
@@ -225,12 +249,28 @@ export default function App() {
               checkpoint={checkpoint}
               onResume={resumeEndless}
               onPlay={playEndless}
+              onDuel={() => {
+                setTab('duel');
+              }}
               onRoster={() => {
                 setTab('roster');
               }}
               onMaps={() => {
                 setStage(currentStage(profile));
                 setTab('stages');
+              }}
+            />
+          )}
+          {tab === 'duel' && (
+            <DuelSelection
+              heroId={profile.hero}
+              bossId={duelBoss}
+              onSelectHero={(id) => {
+                save({ ...profile, hero: id });
+              }}
+              onSelectBoss={setDuelBoss}
+              onStartDuel={() => {
+                playDuel(duelBoss);
               }}
             />
           )}
@@ -272,6 +312,18 @@ export default function App() {
           onHome={() => {
             setTab('home');
             setResult(null);
+          }}
+        />
+      )}
+      {battle === null && result?.mode === 'duel' && (
+        <DuelResults
+          result={result}
+          onRematch={() => {
+            playDuel(result.boss);
+          }}
+          onChange={() => {
+            setResult(null);
+            setTab('duel');
           }}
         />
       )}

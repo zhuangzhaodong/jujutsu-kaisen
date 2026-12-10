@@ -3,7 +3,7 @@
   "actors": {
     "calamity": {
       "file": "calamity.webp",
-      "scale": 0.52392,
+      "scale": 0.6287,
       "frames": [
         {
           "x": 0,
@@ -73,7 +73,7 @@
     },
     "hanami": {
       "file": "hanami.webp",
-      "scale": 0.54502,
+      "scale": 0.65402,
       "frames": [
         {
           "x": 0,
@@ -143,7 +143,7 @@
     },
     "mahito": {
       "file": "mahito.webp",
-      "scale": 0.49904,
+      "scale": 0.59885,
       "frames": [
         {
           "x": 0,
@@ -213,7 +213,7 @@
     },
     "kenjaku": {
       "file": "kenjaku.webp",
-      "scale": 0.5307,
+      "scale": 0.63684,
       "frames": [
         {
           "x": 0,
@@ -283,7 +283,7 @@
     },
     "sukuna": {
       "file": "sukuna.webp",
-      "scale": 0.54829,
+      "scale": 0.65795,
       "frames": [
         {
           "x": 0,

@@ -48,11 +48,14 @@ const RIGHT = 1720;
 const GATE = 1645;
 const VIEW = 960;
 const MAX_CE = 100;
+const DUEL_MAX_CE = 200;
 const PASSIVE_CE_PER_TICK = 0.03;
+const DUEL_PASSIVE_CE_PER_TICK = 0.22;
 const TECHNIQUE_DAMAGE_SCALE = 0.72;
-const PLAYER_WIDTH = 38;
-const PLAYER_HEIGHT = 84;
+const PLAYER_WIDTH = 44;
+const PLAYER_HEIGHT = 100;
 const KB_FRICTION = 0.74;
+const SUMMON_VANISH_FRAMES = 18;
 const SUPER_ARMOR_SKILLS = new Set(['megumi-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain', 'yuta-speech']);
 const CINEMATIC_WAIT_SKILLS = new Set(['megumi-combination', 'geto-uzumaki', 'yuta-domain']);
 const GOJO_BLUE_LIFE = 52;
@@ -64,9 +67,9 @@ const GOJO_PURPLE_WAVE_SPEED = 17;
 const GOJO_PURPLE_PULSE_INTERVAL = 10;
 const GOJO_PURPLE_SCAR_FADE = 40;
 const COMBO = [
-  { startup: 5, active: 4, recovery: 11, multiplier: 1, energyGain: 4 },
-  { startup: 6, active: 5, recovery: 12, multiplier: 1.2, energyGain: 5 },
-  { startup: 8, active: 6, recovery: 17, multiplier: 1.65, energyGain: 7 },
+  { startup: 4, active: 4, recovery: 10, multiplier: 1, energyGain: 5 },
+  { startup: 5, active: 5, recovery: 11, multiplier: 1.24, energyGain: 6 },
+  { startup: 7, active: 6, recovery: 15, multiplier: 1.72, energyGain: 9 },
 ] as const;
 
 type Attack = Exclude<Action, 'jump'>;
@@ -91,6 +94,8 @@ type Strike = {
   technique?: number;
   cast?: () => void;
   trail?: number;
+  damageScale?: number;
+  isMelee?: true;
 };
 type StrikeZone = Hazard & { offset: number; length: number; didHit: boolean };
 type EnemyBolt = {
@@ -156,6 +161,11 @@ type Companion = {
   skillId: Skill['id'];
   moving: boolean;
   attackStyle: SummonAttackStyle;
+  cooldown: number;
+  strikeAge: number;
+  strikesDone: number;
+  maxStrikes: number;
+  vanishAge?: number;
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -179,7 +189,7 @@ function facingOf(x: number): Facing {
   return x < 0 ? -1 : 1;
 }
 
-function front(x: number, feet: number, facing: Facing, range: number, height = 86): Box {
+function front(x: number, feet: number, facing: Facing, range: number, height = 104): Box {
   return { x: facing === 1 ? x : x - range, y: feet - height, w: range, h: height + 10 };
 }
 
@@ -189,37 +199,41 @@ function around(x: number, y: number, radius: number, h: number): Box {
 
 function enemyBox(enemy: Enemy): Box {
   const stats = CURSES[enemy.kind];
-  return { x: enemy.x - stats.width / 2, y: enemy.y - stats.height, w: stats.width, h: stats.height };
+  const w = stats.width * 1.15;
+  const h = stats.height * 1.15;
+  return { x: enemy.x - w / 2, y: enemy.y - h, w, h };
 }
 
-const summonMotion: Record<SummonKind, { life: number; interval: number }> = {
-  dogs: { life: 138, interval: 26 },
-  'dogs-white': { life: 138, interval: 20 },
-  nue: { life: 112, interval: 25 },
-  serpent: { life: 52, interval: 52 },
-  toad: { life: 75, interval: 34 },
-  elephant: { life: 84, interval: 28 },
-  rabbits: { life: 130, interval: 22 },
-  mahoraga: { life: 132, interval: 33 },
-  spirit: { life: 162, interval: 26 },
-  rika: { life: 164, interval: 26 },
+const summonMotion: Record<SummonKind, { life: number; interval: number; maxStrikes: number }> = {
+  dogs: { life: 190, interval: 25, maxStrikes: 4 },
+  'dogs-white': { life: 175, interval: 19, maxStrikes: 5 },
+  nue: { life: 165, interval: 26, maxStrikes: 4 },
+  serpent: { life: 72, interval: 36, maxStrikes: 2 },
+  toad: { life: 95, interval: 30, maxStrikes: 3 },
+  elephant: { life: 100, interval: 28, maxStrikes: 3 },
+  rabbits: { life: 130, interval: 22, maxStrikes: 5 },
+  mahoraga: { life: 140, interval: 30, maxStrikes: 4 },
+  spirit: { life: 162, interval: 26, maxStrikes: 6 },
+  rika: { life: 164, interval: 26, maxStrikes: 6 },
 };
 
-function nextAttackStyle(prev: SummonAttackStyle, seed: number): SummonAttackStyle {
-  const roll = Math.abs(Math.floor(Math.sin(seed * 91.37 + Math.random() * 100) * 1000)) % 2;
-  const options: readonly SummonAttackStyle[] = prev === 0 ? [1, 2] : prev === 1 ? [0, 2] : [0, 1];
+function nextAttackStyle(kind: SummonKind, prev: SummonAttackStyle, seed: number): SummonAttackStyle {
+  const count = kind === 'dogs' || kind === 'dogs-white' ? 4 : 3;
+  const options: SummonAttackStyle[] = [];
+  for (let i = 0; i < count; i++) {
+    if (i !== prev) options.push(i as SummonAttackStyle);
+  }
+  const roll = Math.abs(Math.floor(Math.sin(seed * 91.37 + Math.random() * 100) * 1000)) % options.length;
   return options[roll] ?? 0;
 }
 
 function companionMotion(ally: Companion): SummonMotion {
-  // publishEffects observes the companion after the simulation advances its age.
-  const age = Math.max(0, ally.age - 1);
-  const intervalFrame = age % ally.interval;
-  if (age >= ally.interval) {
-    if (intervalFrame < 7) return 'strike';
-    if (intervalFrame < 10) return 'recover';
+  if (ally.vanishAge !== undefined) return 'idle';
+  if (ally.strikeAge > 0) {
+    if (ally.strikeAge <= 8) return 'strike';
+    if (ally.strikeAge <= 12) return 'recover';
   }
-  if (intervalFrame >= ally.interval - 6) return 'warn';
+  if (ally.cooldown > 0 && ally.cooldown <= 6) return 'warn';
   return ally.moving || ally.kind === 'nue' ? 'walk' : 'idle';
 }
 
@@ -273,25 +287,30 @@ export class Battle {
     this.hero = HEROES[config.heroId];
     this.stage = STAGES[config.stageId];
     const endless = config.mode === 'endless';
+    const duel = config.mode === 'duel';
+    const duelBoss = duel ? (config.duelBoss ?? this.stage.boss) : undefined;
     const saved = endless ? checkpoint : undefined;
-    const x = saved === undefined ? (endless ? 800 : 110) : clamp(saved.x, LEFT, GATE - 45);
+    const x = saved === undefined ? (endless ? 800 : duel ? 320 : 110) : clamp(saved.x, LEFT, GATE - 45);
+    const maxHp = duel ? Math.round(this.hero.hp * 1.25) : this.hero.hp;
+    const maxEnergy = duel ? DUEL_MAX_CE : MAX_CE;
     this.endlessRandom = endless ? createEndlessRandom(saved?.randomState ?? config.seed) : undefined;
     this.onCheckpoint = endless ? onCheckpoint : undefined;
     this.state = {
       config,
       frame: saved?.frame ?? 0,
       phase: 'fight',
-      room: 0,
-      wavesRemaining: endless ? 1 : this.stage.waves.length,
+      room: duel ? 1 : 0,
+      wavesRemaining: endless ? 1 : duel ? 0 : this.stage.waves.length,
       player: {
         x,
         y: FLOOR,
         facing: saved?.facing ?? 1,
-        hp: saved?.hp ?? this.hero.hp,
-        maxHp: this.hero.hp,
+        hp: saved?.hp ?? maxHp,
+        maxHp,
         vx: 0,
         vy: 0,
-        energy: saved?.energy ?? 70,
+        energy: saved?.energy ?? (duel ? maxEnergy : 70),
+        maxEnergy,
         grounded: true,
         guard: 0,
         invulnerable: 0,
@@ -302,13 +321,18 @@ export class Battle {
       hazards: [],
       effects: [],
       hits: this.hits,
-      platforms: this.stage.platforms,
+      platforms: duel ? [] : this.stage.platforms,
       cameraX: clamp(x - 430, 0, RIGHT + 38 - VIEW),
       gateX: GATE,
-      notice: '消灭本区咒灵，解除右侧结界。',
+      notice: duel && duelBoss !== undefined ? `单挑对决 · ${this.hero.name} VS ${CURSES[duelBoss].name}` : '消灭本区咒灵，解除右侧结界。',
     };
     this.noticeUntil = 148;
-    if (endless) {
+    if (duel && duelBoss !== undefined) {
+      this.spawnIn = 0;
+      this.mobWave = 1;
+      this.spawn(duelBoss, 760);
+      this.state.enemies = this.units;
+    } else if (endless) {
       const wave = saved?.wave ?? 1;
       const choices = saved?.choices ?? [];
       this.state.endless = {
@@ -449,8 +473,10 @@ export class Battle {
     }
     if (!input.jumpHeld && player.vy < -6) player.vy = -6;
     const restricted = this.stun > 0 || (player.pose !== null && (player.grounded || player.pose.skill?.id === 'gojo-blue'));
-    const target = ((restricted ? 0 : axis) * this.hero.speed) / 60;
-    player.vx = player.movement === undefined ? toward(player.vx, target, player.grounded ? 1.5 : 0.83) : this.advanceTechniqueMovement(player);
+    const target = ((restricted ? 0 : axis) * this.hero.speed * 1.08) / 60;
+    const turning = player.grounded && target !== 0 && player.vx * target < 0;
+    const accel = turning ? 3.8 : player.grounded ? 2.4 : 1.08;
+    player.vx = player.movement === undefined ? toward(player.vx, target, accel) : this.advanceTechniqueMovement(player);
     if (Math.abs(axis) > 0.08 && player.pose === null && this.stun === 0) player.facing = facingOf(axis);
     const edge = this.state.phase === 'gate' ? RIGHT : GATE - 48;
     const dash = this.dashFrames > 0 ? this.dashSpeed : 0;
@@ -491,7 +517,11 @@ export class Battle {
       if (pose.frame >= activeEnd && pose.action === 'attack' && this.combo === 2 && (nextSlot?.id === 'gojo-blue' || nextSlot?.id === 'gojo-red')) return true;
     }
     if (pose.skill !== undefined && next !== 'attack') return pose.frame >= activeEnd;
-    return pose.action === 'attack' && next !== 'attack' && this.attackHits.size > 0 && pose.frame >= activeEnd && remaining <= 9;
+    // Allow snappy normal-to-normal combo chaining once active frames finish, and instant normal-to-skill cancel on hit or late recovery!
+    if (pose.action === 'attack' && next === 'attack') {
+      return pose.frame >= activeEnd + (this.combo === 2 ? 6 : 2);
+    }
+    return pose.action === 'attack' && next !== 'attack' && (this.attackHits.size > 0 || remaining <= 9) && pose.frame >= activeEnd;
   }
 
   private advanceTechniqueMovement(player: Player): number {
@@ -586,7 +616,7 @@ export class Battle {
       this.show('先用「咒灵召来」，再施展「咒灵吸收」。', 85);
       return false;
     }
-    const cost = endlessSkillCost(skill.cost, this.upgradeRank('efficiency'));
+    const cost = this.skillCost(skill);
     if (player.energy < cost) {
       this.show('咒力不足，普攻命中可回充。', 85);
       return false;
@@ -689,7 +719,7 @@ export class Battle {
     if (skill === undefined || action === undefined) return false;
     const { player } = this.state;
     if ((player.cooldowns[index] ?? 0) > 0) return false;
-    const cost = Math.ceil((endlessSkillCost(skill.cost, this.upgradeRank('efficiency')) * 55) / 100);
+    const cost = Math.ceil((this.skillCost(skill) * 55) / 100);
     if (player.energy < cost) return false;
     player.energy -= cost;
     this.automaticPurple = true;
@@ -702,8 +732,9 @@ export class Battle {
   private tickPlayerPose(): void {
     const { player } = this.state;
     const pose = player.pose;
+    const passiveCe = this.state.config.mode === 'duel' ? DUEL_PASSIVE_CE_PER_TICK : PASSIVE_CE_PER_TICK;
     if (pose === null) {
-      player.energy = Math.min(MAX_CE, player.energy + PASSIVE_CE_PER_TICK);
+      player.energy = Math.min(player.maxEnergy, player.energy + passiveCe);
       return;
     }
     pose.frame++;
@@ -723,7 +754,7 @@ export class Battle {
       }
     }
     if (pose.skill?.id === 'gojo-domain' && pose.frame === 5) this.cues.push({ kind: 'voice', pose });
-    if (pose.frame > pose.startup + pose.active) player.energy = Math.min(MAX_CE, player.energy + PASSIVE_CE_PER_TICK);
+    if (pose.frame > pose.startup + pose.active) player.energy = Math.min(player.maxEnergy, player.energy + passiveCe);
     if (pose.frame > pose.startup && pose.frame <= pose.startup + pose.active) {
       if (pose.frame === pose.startup + 1) {
         this.stepIntoRelease(pose);
@@ -760,7 +791,7 @@ export class Battle {
       return;
     }
     if (player.movement !== undefined || !player.grounded || skill?.id === 'gojo-red' || skill?.id === 'gojo-domain' || skill?.kind === 'dash') return;
-    const drive = skill === undefined ? 2.8 + this.combo * 0.8 : skill.kind === 'heal' || skill.kind === 'guard' ? -1.8 : 2.35;
+    const drive = skill === undefined ? 3.4 + this.combo * 1.05 : skill.kind === 'heal' || skill.kind === 'guard' ? -1.8 : 2.35;
     player.movement = { kind: 'step', frame: 0, duration: 6, drive };
   }
 
@@ -769,11 +800,12 @@ export class Battle {
     const move = COMBO[this.combo] ?? COMBO[0];
     const blackFlash = this.combo === 2 ? this.upgradeRank('blackFlash') : 0;
     const damage = this.hero.power * move.multiplier * (1 + blackFlash * 0.35);
-    const box = front(player.x, player.y - 5, player.facing, this.hero.attackRange + this.combo * 9);
+    const box = front(player.x, player.y - 5, player.facing, this.hero.attackRange * 1.12 + this.combo * 10);
+    const duelGainBoost = this.state.config.mode === 'duel' ? 1.6 : 1;
     for (const target of this.units) {
       if (this.attackHits.has(target.id) || target.hp <= 0 || !intersects(box, enemyBox(target))) continue;
       if (this.attackHits.size === 0) {
-        player.energy = Math.min(MAX_CE, player.energy + move.energyGain + 2 * this.upgradeRank('momentum'));
+        player.energy = Math.min(player.maxEnergy, player.energy + Math.round(move.energyGain * duelGainBoost) + 2 * this.upgradeRank('momentum'));
         if (blackFlash > 0) {
           const impact = around(target.x + player.facing * 8, target.y - CURSES[target.kind].height * 0.73 - 23, 35, 62);
           this.effect({ ...impact, color: '#b62145', facing: player.facing, kind: 'impact', label: '黑闪', progress: 0 }, 14);
@@ -1157,7 +1189,8 @@ export class Battle {
     const { player } = this.state;
     const motion = summonMotion[kind];
     const flying = kind === 'nue';
-    const initialStyle = (Math.floor(Math.random() * 3) % 3) as SummonAttackStyle;
+    const isDog = kind === 'dogs' || kind === 'dogs-white';
+    const initialStyle = (Math.floor(Math.random() * (isDog ? 4 : 3)) % (isDog ? 4 : 3)) as SummonAttackStyle;
     this.companions.push({
       id: this.nextId++,
       kind,
@@ -1173,73 +1206,118 @@ export class Battle {
       skillId: skill.id,
       moving: false,
       attackStyle: initialStyle,
+      cooldown: 10,
+      strikeAge: 0,
+      strikesDone: 0,
+      maxStrikes: motion.maxStrikes,
     });
   }
 
   private tickCompanions(): void {
     const { player } = this.state;
     for (const ally of this.companions) {
+      ally.age++;
+      if (ally.vanishAge !== undefined) {
+        ally.vanishAge++;
+        ally.moving = false;
+        if (ally.kind === 'nue') ally.y = toward(ally.y, FLOOR - 165, 2.2);
+        continue;
+      }
+      if (ally.strikeAge > 0) {
+        ally.strikeAge++;
+        if (ally.strikeAge > 12) ally.strikeAge = 0;
+      }
+
       const nearest = this.units.reduce<EnemyUnit | null>(
         (best, unit) => (unit.hp > 0 && Math.abs(unit.x - ally.x) < (best === null ? Infinity : Math.abs(best.x - ally.x)) ? unit : best),
         null,
       );
-      const targetX = nearest?.x ?? player.x + player.facing * 50;
-      const intervalFrame = ally.age % ally.interval;
-      const isWarn = intervalFrame >= ally.interval - 6;
-      const isStrike = ally.age >= ally.interval && intervalFrame < 7;
+      const isHunter = ally.kind === 'dogs' || ally.kind === 'dogs-white' || ally.kind === 'nue';
 
-      // Rotate to a fresh randomized attack style right when entering each windup!
-      if (intervalFrame === ally.interval - 6) {
-        ally.attackStyle = nextAttackStyle(ally.attackStyle, ally.id + ally.age);
+      // When all enemies are cleared or attack quota finishes (after current strike finishes), smoothly fade out instead of running back to Megumi!
+      if ((nearest === null && (isHunter || ally.strikesDone > 0) && ally.age >= 18) || (ally.strikesDone >= ally.maxStrikes && ally.strikeAge === 0)) {
+        ally.vanishAge = 0;
+        ally.moving = false;
+        continue;
+      }
+      if (ally.age >= ally.life - SUMMON_VANISH_FRAMES) {
+        ally.vanishAge = 0;
+        ally.moving = false;
+        continue;
       }
 
-      if (Math.abs(targetX - ally.x) > 4) ally.facing = facingOf(targetX - ally.x);
-      const speed = ally.kind === 'elephant' ? 3.4 : ally.kind === 'nue' ? 9.4 : ally.kind === 'dogs-white' ? 9.6 : 6.8;
-      const cling = ally.kind === 'rika' && Math.abs(targetX - player.x) > 250;
-      const nextX = toward(ally.x, cling ? player.x : targetX, speed);
+      const targetX = nearest?.x ?? ally.x;
+      const dist = nearest === null ? Infinity : Math.abs(nearest.x - ally.x);
+      const engageRange = ally.kind === 'nue' ? 195 : ally.kind === 'dogs-white' ? 148 : 138;
+      if (nearest !== null && Math.abs(targetX - ally.x) > 4) ally.facing = facingOf(targetX - ally.x);
+
+      const speed = ally.kind === 'elephant' ? 3.8 : ally.kind === 'nue' ? 10.2 : ally.kind === 'dogs-white' ? 10.4 : 7.8;
+      const cling = ally.kind === 'rika' && nearest !== null && Math.abs(targetX - player.x) > 250;
+      const goalX = nearest === null ? ally.x : cling ? player.x : targetX;
+      const nextX = toward(ally.x, goalX, speed);
       ally.moving = Math.abs(nextX - ally.x) > 0.3;
       ally.x = nextX;
 
-      // Distinct vertical & plunge trajectories per shikigami and randomized attack style!
+      const isWarn = ally.cooldown > 0 && ally.cooldown <= 6 && dist <= engageRange + 40;
+      const isStrike = ally.strikeAge > 0 && ally.strikeAge <= 8;
+
+      // Distinct vertical & plunge trajectories per shikigami and 4 randomized attack styles!
       let targetY = FLOOR;
       if (ally.kind === 'nue') {
         if (ally.attackStyle === 0 && isStrike) targetY = FLOOR - 38;
-        else if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 146;
-        else if (ally.attackStyle === 1) targetY = FLOOR - 134;
-        else if (ally.attackStyle === 2 && (isWarn || isStrike)) targetY = FLOOR - 64;
-        else targetY = FLOOR - 120;
+        else if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 150;
+        else if (ally.attackStyle === 1) targetY = FLOOR - 138;
+        else if (ally.attackStyle === 2 && (isWarn || isStrike)) targetY = FLOOR - 66;
+        else targetY = FLOOR - 124;
         ally.y = toward(ally.y, targetY, isStrike ? 18 : 6.5);
       } else if (ally.kind === 'dogs') {
-        if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 34;
-        else if (ally.attackStyle === 2 && isStrike) targetY = FLOOR - 26;
-        ally.y = toward(ally.y, targetY, 10);
+        if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 40;
+        else if (ally.attackStyle === 3 && isStrike) targetY = FLOOR - 32;
+        ally.y = toward(ally.y, targetY, 11);
       } else {
-        if (ally.kind === 'dogs-white' && ally.attackStyle === 1 && isStrike) targetY = FLOOR - 18;
-        ally.y = toward(ally.y, targetY, 8);
+        if (ally.kind === 'dogs-white' && (ally.attackStyle === 1 || ally.attackStyle === 3) && isStrike) targetY = FLOOR - 24;
+        ally.y = toward(ally.y, targetY, 9);
       }
 
-      const shouldStrike = ally.age > 0 && ally.age % ally.interval === 0;
+      if (ally.cooldown > 0) {
+        // Only tick down final windup frames when close enough to engage a real target!
+        if (ally.cooldown > 6 || (nearest !== null && dist <= engageRange + 42)) {
+          ally.cooldown--;
+          if (ally.cooldown === 6) {
+            ally.attackStyle = nextAttackStyle(ally.kind, ally.attackStyle, ally.id + ally.age);
+          }
+        }
+      }
+
+      const shouldStrike = ally.cooldown === 0 && nearest !== null && dist <= engageRange;
       if (shouldStrike) {
         const style = ally.attackStyle;
-        // Distinct strike movement & hitbox feel per shikigami variant!
+        ally.strikeAge = 1;
+        ally.strikesDone++;
+        ally.cooldown = ally.interval;
+
+        // Distinct strike movement & hitbox feel per shikigami variant and 4 styles!
         if (ally.kind === 'dogs') {
-          if (style === 1) ally.x = clamp(ally.x + ally.facing * 46, LEFT, RIGHT);
-          else if (style === 2 && nearest !== null) ally.x = clamp(nearest.x - ally.facing * 18, LEFT, RIGHT);
+          if (style === 1) ally.x = clamp(ally.x + ally.facing * 52, LEFT, RIGHT);
+          else if (style === 2) ally.x = clamp(ally.x + ally.facing * 64, LEFT, RIGHT);
+          else if (style === 3) ally.x = clamp(nearest.x - ally.facing * 18, LEFT, RIGHT);
         } else if (ally.kind === 'dogs-white') {
-          if (style === 0) ally.x = clamp(ally.x + ally.facing * 54, LEFT, RIGHT);
-          else if (style === 1 && nearest !== null) {
+          if (style === 0 || style === 2) ally.x = clamp(ally.x + ally.facing * 58, LEFT, RIGHT);
+          else if (style === 1) {
             // Phantom Twin-Dash Flank: streak PAST the enemy and spin around behind them!
-            ally.x = clamp(nearest.x + ally.facing * 62, LEFT, RIGHT);
+            ally.x = clamp(nearest.x + ally.facing * 64, LEFT, RIGHT);
             ally.facing = ally.facing === 1 ? -1 : 1;
+          } else {
+            ally.x = clamp(nearest.x - ally.facing * 20, LEFT, RIGHT);
           }
         } else if (ally.kind === 'nue' && style === 2) {
-          ally.x = clamp(ally.x + ally.facing * 72, LEFT, RIGHT);
+          ally.x = clamp(ally.x + ally.facing * 76, LEFT, RIGHT);
         }
 
-        const baseRange = Math.max(64, Math.min(ally.range * 0.48, 202));
+        const baseRange = Math.max(72, Math.min(ally.range * 0.5, 206));
         const range = (ally.kind === 'nue' && style === 1) || (ally.kind === 'dogs-white' && style === 2) ? baseRange * 1.32 : baseRange;
-        const area = around(ally.x, FLOOR - 172, range, 178);
-        const dmgScale = ally.kind === 'dogs' && style === 0 ? 1.15 : ally.kind === 'dogs-white' ? 0.86 : 1;
+        const area = around(ally.x, FLOOR - 180, range, 186);
+        const dmgScale = ally.kind === 'dogs' && style === 0 ? 1.15 : ally.kind === 'dogs-white' ? 0.88 : 1;
         const push =
           ally.kind === 'elephant'
             ? ally.facing * 56
@@ -1251,8 +1329,8 @@ export class Battle {
                   ? ally.facing * 38
                   : ally.facing * 26;
         const stun =
-          ally.kind === 'rabbits' ? 30 : ally.kind === 'serpent' ? 42 : ally.kind === 'dogs' && style === 2 ? 24 : ally.kind === 'nue' && style === 1 ? 22 : 14;
-        const power = ally.kind === 'elephant' || (ally.kind === 'dogs' && style !== 1) ? 'heavy' : 'medium';
+          ally.kind === 'rabbits' ? 30 : ally.kind === 'serpent' ? 42 : ally.kind === 'dogs' && style === 3 ? 24 : ally.kind === 'nue' && style === 1 ? 22 : 14;
+        const power = ally.kind === 'elephant' || (ally.kind === 'dogs' && (style === 0 || style === 3)) ? 'heavy' : 'medium';
 
         this.hitArea(area, ally.damage * dmgScale, ally.color, push, stun, {
           power,
@@ -1260,7 +1338,7 @@ export class Battle {
           direction: ally.facing,
           skillId: ally.skillId,
         });
-        if (ally.kind === 'toad' && nearest !== null && Math.abs(nearest.x - ally.x) < range) {
+        if (ally.kind === 'toad' && Math.abs(nearest.x - ally.x) < range) {
           nearest.x = clamp(toward(nearest.x, player.x, 54), LEFT, RIGHT);
         }
         this.effect(
@@ -1276,9 +1354,8 @@ export class Battle {
           16,
         );
       }
-      ally.age++;
     }
-    this.companions = this.companions.filter((ally) => ally.age < ally.life);
+    this.companions = this.companions.filter((ally) => ally.vanishAge === undefined || ally.vanishAge < SUMMON_VANISH_FRAMES);
   }
 
   private tickDomain(field: Extract<Field, { kind: 'domain' }>): void {
@@ -1531,6 +1608,7 @@ export class Battle {
   }
 
   private isBoss(unit: Enemy): boolean {
+    if (this.state.config.mode === 'duel') return unit.kind === (this.state.config.duelBoss ?? this.stage.boss);
     return this.state.endless === undefined ? this.state.room === 1 && unit.kind === this.stage.boss : unit.kind === this.state.endless.boss;
   }
 
@@ -1539,7 +1617,13 @@ export class Battle {
   }
 
   private skillCooldown(skill: Skill): number {
+    if (this.state.config.mode === 'duel') return Math.max(24, Math.round(skill.cooldown * 0.45));
     return endlessSkillCooldown(skill.cooldown, this.upgradeRank('refinement'));
+  }
+
+  private skillCost(skill: Skill): number {
+    if (this.state.config.mode === 'duel') return Math.max(4, Math.round(skill.cost * 0.75));
+    return endlessSkillCost(skill.cost, this.upgradeRank('efficiency'));
   }
 
   private recordEndlessDefeat(target: EnemyUnit, boss: boolean, ruptured: boolean): void {
@@ -1611,7 +1695,7 @@ export class Battle {
       endless.score += 60 + 40 * wave;
       this.cues.push({ kind: 'reward' });
       player.hp = Math.min(player.maxHp, player.hp + (bossCleared ? Math.ceil(player.maxHp * 0.2) : 6));
-      player.energy = Math.min(MAX_CE, player.energy + (bossCleared ? 14 : 4));
+      player.energy = Math.min(player.maxEnergy, player.energy + (bossCleared ? 14 : 4));
       const fade = this.visuals.reduce(
         (remaining, effect) =>
           isLimitlessSkill(effect.skillId) || (effect.skillId !== undefined && CINEMATIC_WAIT_SKILLS.has(effect.skillId))
@@ -1668,6 +1752,16 @@ export class Battle {
     this.units = this.units.filter((unit) => unit.hp > 0);
     state.hazards = hazards;
     if (this.units.length > 0 || state.phase !== 'fight') return;
+    if (state.config.mode === 'duel') {
+      if (this.pendingGate === 0) {
+        this.pendingGate = state.frame + 36;
+        state.hazards = [];
+        this.projectiles = [];
+        this.show('决斗胜利！', 60);
+      }
+      if (state.frame >= this.pendingGate) state.phase = 'won';
+      return;
+    }
     if (state.endless !== undefined) {
       this.updateEndless();
       return;
@@ -1723,7 +1817,8 @@ export class Battle {
   private spawn(kind: EnemyKind, x: number): void {
     const stats = CURSES[kind];
     const rank = ['school', 'kyoto', 'shibuya', 'culling', 'shrine'].indexOf(this.state.config.stageId);
-    const scale = this.state.endless === undefined ? (kind === this.stage.boss ? 1 : 1 + rank * 0.15) : this.endlessHealthScale;
+    const duelBoss = this.state.config.mode === 'duel' && kind === (this.state.config.duelBoss ?? this.stage.boss);
+    const scale = duelBoss ? 1.25 : this.state.endless === undefined ? (kind === this.stage.boss ? 1 : 1 + rank * 0.15) : this.endlessHealthScale;
     const health = Math.round(stats.hp * scale);
     this.units.push({
       id: this.nextId++,
@@ -1964,7 +2059,7 @@ export class Battle {
     }
     if (at > move.active + move.recovery) {
       unit.move = null;
-      unit.delay = this.isBoss(unit) ? 24 : 19;
+      unit.delay = this.isBoss(unit) ? (move.isMelee === true ? 15 : unit.phase === 2 ? 18 : 22) : 19;
       unit.timer = 0;
       delete unit.attackProgress;
     }
@@ -1994,16 +2089,18 @@ export class Battle {
     const phaseOpening = unit.sequence === 0 && boss;
     const entry = this.describeStrike(unit, unit.sequence);
     const title = boss && entry.technique !== undefined ? bossSignatureNames[entry.technique] : undefined;
-    const warning = title === undefined ? entry.warning : Math.max(entry.warning, 76);
+    const minCueWarning = title === '解' || title === '捌' ? 42 : 64;
+    const warning = title === undefined ? entry.warning : Math.max(entry.warning, minCueWarning);
     if (!phaseOpening) unit.sequence++;
     unit.pose = 'warn';
     unit.timer = 0;
     unit.attackProgress = 0;
+    const dmgScale = entry.damageScale ?? 1;
     unit.move = {
       ...entry,
       warning,
       elapsed: 0,
-      damage: Math.round(stats.damage * (phaseTwo ? 1.14 : 1) * this.endlessDamageScale),
+      damage: Math.round(stats.damage * dmgScale * (phaseTwo ? 1.14 : 1) * this.endlessDamageScale),
     };
     if (title !== undefined) this.state.bossCue = { enemyId: unit.id, title, frame: this.state.frame, warning };
     this.cues.push({ kind: 'enemyWarning', enemy: unit.kind, enemyId: unit.id, technique: entry.technique, warningFrames: warning });
@@ -2030,6 +2127,9 @@ export class Battle {
         warning: plan.warning,
         active: plan.active,
         recovery: plan.recovery,
+        ...(plan.trail === undefined ? {} : { trail: plan.trail }),
+        ...(plan.damageScale === undefined ? {} : { damageScale: plan.damageScale }),
+        ...(plan.isMelee === true ? { isMelee: true as const } : {}),
         zones,
         cast: () => {
           if (bolt !== undefined) this.fireBolt(unit, bolt.speed, bolt.width, bolt.color, plan.technique, bolt.life);
@@ -2088,7 +2188,12 @@ export class Battle {
       shot.life--;
       const area = { x: shot.x - shot.width / 2, y: shot.y - 14, w: shot.width, h: 28 };
       if (intersects(area, playerArea)) {
-        const boss = this.state.endless === undefined ? this.stage.boss : this.state.endless.boss;
+        const boss =
+          this.state.config.mode === 'duel'
+            ? (this.state.config.duelBoss ?? this.stage.boss)
+            : this.state.endless === undefined
+              ? this.stage.boss
+              : this.state.endless.boss;
         this.damagePlayer(shot.damage, true, false, facingOf(shot.speed), shot.source === boss ? 'heavy' : 'medium');
         shot.life = 0;
       } else {
@@ -2185,7 +2290,12 @@ export class Battle {
   private effect(effect: Omit<Effect, 'id'>, life: number): Visual {
     const visual = { ...effect, id: this.nextId++, life, age: 0 };
     this.visuals.push(visual);
-    if (this.visuals.length > 88) this.visuals.splice(0, this.visuals.length - 88);
+    if (this.visuals.length > 48) {
+      const drop = this.visuals.findIndex(
+        (item) => item.skillId !== 'gojo-domain' && item.skillId !== 'gojo-purple' && item.skillId !== 'megumi-domain' && item.skillId !== 'megumi-combination',
+      );
+      this.visuals.splice(drop >= 0 ? drop : 0, 1);
+    }
     return visual;
   }
 
@@ -2212,7 +2322,13 @@ export class Battle {
       facing: ally.facing,
       progress: ally.age / ally.life,
       skillId: ally.skillId,
-      summonAnimation: { age: ally.age, motion: companionMotion(ally), style: ally.attackStyle },
+      summonAnimation: {
+        age: ally.age,
+        motion: companionMotion(ally),
+        style: ally.attackStyle,
+        ...(ally.strikeAge > 0 ? { progress: clamp((ally.strikeAge - 1) / 8, 0, 1) } : {}),
+        ...(ally.vanishAge !== undefined ? { vanishing: clamp(ally.vanishAge / SUMMON_VANISH_FRAMES, 0, 1) } : {}),
+      },
     }));
     this.state.effects = [...this.visuals, ...summons];
   }

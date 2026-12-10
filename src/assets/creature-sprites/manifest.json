@@ -3,7 +3,7 @@
   "actors": {
     "dogs": {
       "file": "dogs.webp",
-      "scale": 0.51,
+      "scale": 0.612,
       "frames": [
         {
           "x": 0,
@@ -100,12 +100,44 @@
           "h": 230,
           "anchorX": 128,
           "anchorY": 224
+        },
+        {
+          "x": 0,
+          "y": 690,
+          "w": 256,
+          "h": 230,
+          "anchorX": 128,
+          "anchorY": 224
+        },
+        {
+          "x": 256,
+          "y": 690,
+          "w": 256,
+          "h": 230,
+          "anchorX": 128,
+          "anchorY": 224
+        },
+        {
+          "x": 512,
+          "y": 690,
+          "w": 256,
+          "h": 230,
+          "anchorX": 128,
+          "anchorY": 224
+        },
+        {
+          "x": 768,
+          "y": 690,
+          "w": 256,
+          "h": 230,
+          "anchorX": 128,
+          "anchorY": 224
         }
       ]
     },
     "nue": {
       "file": "nue.webp",
-      "scale": 0.52,
+      "scale": 0.624,
       "frames": [
         {
           "x": 0,
@@ -207,7 +239,7 @@
     },
     "spirit": {
       "file": "spirit.webp",
-      "scale": 0.4618,
+      "scale": 0.55416,
       "frames": [
         {
           "x": 0,
@@ -261,7 +293,7 @@
     },
     "crawler": {
       "file": "crawler.webp",
-      "scale": 0.51906,
+      "scale": 0.62287,
       "frames": [
         {
           "x": 0,
@@ -315,7 +347,7 @@
     },
     "leaper": {
       "file": "leaper.webp",
-      "scale": 0.51372,
+      "scale": 0.61646,
       "frames": [
         {
           "x": 0,
@@ -369,7 +401,7 @@
     },
     "sentry": {
       "file": "sentry.webp",
-      "scale": 0.33764,
+      "scale": 0.40517,
       "frames": [
         {
           "x": 0,
@@ -423,7 +455,7 @@
     },
     "brute": {
       "file": "brute.webp",
-      "scale": 0.43789,
+      "scale": 0.52547,
       "frames": [
         {
           "x": 0,
@@ -477,7 +509,7 @@
     },
     "shade": {
       "file": "shade.webp",
-      "scale": 0.37968,
+      "scale": 0.45562,
       "frames": [
         {
           "x": 0,
@@ -531,7 +563,7 @@
     },
     "dogs-white": {
       "file": "dogs-white.webp",
-      "scale": 0.49,
+      "scale": 0.588,
       "frames": [
         {
           "x": 0,
@@ -624,6 +656,38 @@
         {
           "x": 768,
           "y": 460,
+          "w": 256,
+          "h": 230,
+          "anchorX": 128,
+          "anchorY": 224
+        },
+        {
+          "x": 0,
+          "y": 690,
+          "w": 256,
+          "h": 230,
+          "anchorX": 128,
+          "anchorY": 224
+        },
+        {
+          "x": 256,
+          "y": 690,
+          "w": 256,
+          "h": 230,
+          "anchorX": 128,
+          "anchorY": 224
+        },
+        {
+          "x": 512,
+          "y": 690,
+          "w": 256,
+          "h": 230,
+          "anchorX": 128,
+          "anchorY": 224
+        },
+        {
+          "x": 768,
+          "y": 690,
           "w": 256,
           "h": 230,
           "anchorX": 128,

@@ -216,18 +216,19 @@ export function drawMegumiSummonStrike(c: Canvas, fx: Effect, kind: SummonKind, 
       break;
     }
     case 'dogs': {
-      // Black Dog (玉犬·浑): 3 distinct heavy painterly ink-and-crimson werewolf strikes!
+      // Black Dog (玉犬·浑): 4 distinct heavy painterly ink-and-crimson werewolf strikes!
       c.translate(reach * 0.12, -14);
       if (style === 0) {
-        // Style 0: Overhead Heavy Claw Slam — crushing vertical black-crimson cleave + ink crater
         drawPainterlySlash(c, reach * 1.5, 26 * fade, 36, 0.86, '#050609', '#df1e36', '#f4f6f5', fade);
         drawInkBillowCloud(c, reach * 0.28, 30, 62 + t * 26, 24, fade * 0.88, '#040508ee', '#df1e3638');
       } else if (style === 1) {
-        // Style 1: Cross-Rip Feral Lunge — wide X-crossing brushed crimson-obsidian slashes
         drawPainterlySlash(c, reach * 1.55, 21 * fade, 28, -0.42, '#050609', '#df1e36', '#f4f6f5', fade);
         drawPainterlySlash(c, reach * 1.38, 17 * fade, -26, 0.38, '#050609', '#df1e36', '#f4f6f5', fade * 0.9);
+      } else if (style === 2) {
+        // Style 2: Low Feral Throat-Snap Bite Rush — horizontal crimson jaw-crunch smear
+        drawPainterlySlash(c, reach * 1.66, 20 * fade, 24, -0.1, '#050609', '#e22038', '#ffffff', fade);
+        drawPainterlySlash(c, reach * 1.44, 15 * fade, -24, 0.12, '#050609', '#e22038', '#f4f6f5', fade * 0.88);
       } else {
-        // Style 2: Shadow-Puddle Uppercut — erupting liquid ink geyser + rising skyward fang tear
         drawInkGeyserPlume(c, reach * 0.18, 34, 34, 118 * easeOut(t * 3), '#df1e3644', fx.id + 3.1);
         drawPainterlySlash(c, reach * 1.48, 22 * fade, -40, -1.04, '#050609', '#e62238', '#f5f8f7', fade);
       }
@@ -235,22 +236,24 @@ export function drawMegumiSummonStrike(c: Canvas, fx: Effect, kind: SummonKind, 
       break;
     }
     case 'dogs-white': {
-      // White Dog (玉犬·白): 3 distinct agile snow-white & silver-mist blitz strikes!
+      // White Dog (玉犬·白): 4 distinct agile snow-white & silver-mist blitz strikes!
       c.translate(reach * 0.12, -14);
       if (style === 0) {
-        // Style 0: Razor Throat-Bite Blitz — bright silver-white jaw crunch + crimson fang burst
         drawPainterlySlash(c, reach * 1.48, 19 * fade, 38, -0.22, '#222a36', '#e6eef6', '#ffffff', fade);
         drawPainterlySlash(c, reach * 1.36, 16 * fade, -38, 0.22, '#222a36', '#e0243a', '#ffffff', fade * 0.92);
       } else if (style === 1) {
-        // Style 1: Phantom Twin-Dash Flank — blazing horizontal snow-white speed-smear tunnel
         drawInkBillowCloud(c, -reach * 0.25, 0, reach * 0.85, 26, fade * 0.65, '#edf4faaa', '#98a8bc33');
         drawPainterlySlash(c, reach * 1.72, 18 * fade, 14, -0.05, '#1d2530', '#dbe8f4', '#ffffff', fade);
         drawPainterlySlash(c, reach * 1.25, 11 * fade, -14, 0.08, '#1d2530', '#df2438', '#ffffff', fade * 0.85);
-      } else {
-        // Style 2: Moonlit Howl Shock-Rush — expanding silver-fog wave + triple light fang arcs
+      } else if (style === 2) {
         drawInkBillowCloud(c, reach * 0.15, 2, 74 + t * 44, 46 + t * 24, fade * 0.72, '#eef5fcaa', '#36445833');
         drawPainterlySlash(c, reach * 1.35, 16 * fade, 24, -0.58, '#1e2632', '#e4eef8', '#ffffff', fade);
         drawPainterlySlash(c, reach * 1.28, 14 * fade, 22, -0.24, '#1e2632', '#df2438', '#ffffff', fade * 0.85);
+      } else {
+        // Style 3: Skyward Silver-Fang Spiral Uppercut
+        drawInkBillowCloud(c, reach * 0.2, 24, 52, 22, fade * 0.7, '#e8f4ffaa', '#28344644');
+        drawPainterlySlash(c, reach * 1.5, 20 * fade, -38, -1.06, '#1c2430', '#e6f2fc', '#ffffff', fade);
+        drawPainterlySlash(c, reach * 1.22, 13 * fade, -28, -0.78, '#1c2430', '#e0243a', '#ffffff', fade * 0.85);
       }
       drawInkSplatter(c, reach * 0.26, 2, 42 + easeOut(t * 2.8) * 32, fx.id + style * 13, reduced ? 4 : 10, '#e8f0f6', '#df2238');
       break;

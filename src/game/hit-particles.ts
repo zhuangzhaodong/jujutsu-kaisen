@@ -47,9 +47,9 @@ interface PooledDamageNumber {
   size: number;
 }
 
-const SPARK_POOL_SIZE = 420;
-const SHOCK_POOL_SIZE = 32;
-const NUMBER_POOL_SIZE = 48;
+const SPARK_POOL_SIZE = 240;
+const SHOCK_POOL_SIZE = 24;
+const NUMBER_POOL_SIZE = 36;
 const GRAVITY_PX_S2 = 520;
 
 function drawEdgeImpact(c: CanvasRenderingContext2D, s: PooledShockwave, ageMs: number): void {
@@ -125,6 +125,7 @@ export class HitParticlePool {
   private sparkCursor = 0;
   private shockCursor = 0;
   private numberCursor = 0;
+  private activeSparks = 0;
 
   spawn(hit: BattleHit, profile: HitFeedbackProfile, reduced: boolean): void {
     const color = hitColorFor(hit);
@@ -162,7 +163,8 @@ export class HitParticlePool {
       num.size = profile.size;
     }
 
-    const count = reduced ? Math.max(8, Math.round(profile.particleCount * 0.35)) : hit.periodic === true ? 14 : profile.particleCount;
+    const baseCount = reduced ? Math.max(8, Math.round(profile.particleCount * 0.35)) : hit.periodic === true ? 10 : profile.particleCount;
+    const count = this.activeSparks > 130 ? Math.max(8, Math.round(baseCount * 0.5)) : baseCount;
     const coneHalf = material === 'blade' ? 0.85 : material === 'heavy' ? 1.35 : 1.1;
     for (let i = 0; i < count; i++) {
       const spark = this.sparks[this.sparkCursor];
@@ -170,6 +172,7 @@ export class HitParticlePool {
       if (spark === undefined) continue;
       const spread = (Math.random() * 2 - 1) * coneHalf;
       const speed = (95 + Math.random() * 310) * profile.size;
+      if (!spark.active) this.activeSparks++;
       spark.active = true;
       spark.x = hit.x + (Math.random() - 0.5) * 6;
       spark.y = hit.y + (Math.random() - 0.5) * 8;
@@ -190,6 +193,7 @@ export class HitParticlePool {
       spark.ageMs += deltaMs;
       if (spark.ageMs >= spark.lifeMs) {
         spark.active = false;
+        this.activeSparks = Math.max(0, this.activeSparks - 1);
         continue;
       }
       spark.x += spark.vx * dt;

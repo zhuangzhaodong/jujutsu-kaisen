@@ -19,12 +19,18 @@ export interface Joystick {
 
 function summarize(state: BattleState) {
   const run = state.endless;
-  const id = run === undefined ? STAGES[state.config.stageId].boss : run.boss;
+  const id =
+    state.config.mode === 'duel'
+      ? (state.config.duelBoss ?? STAGES[state.config.stageId].boss)
+      : run === undefined
+        ? STAGES[state.config.stageId].boss
+        : run.boss;
   const foe = state.enemies.find((enemy) => enemy.kind === id);
   return {
     hp: Math.ceil(state.player.hp),
     maxHp: state.player.maxHp,
     energy: Math.floor(state.player.energy),
+    maxEnergy: state.player.maxEnergy,
     cooldowns: [...state.player.cooldowns],
     phase: state.phase,
     pending: state.enemies.length,
@@ -118,8 +124,8 @@ export function BattleView({
       if (current) setReadyBattle(battle);
     };
     const wait = window.setTimeout(readyToFight, 1600);
-    const { heroId, loadout, stageId } = battle.state.config;
-    void renderer.preloadHero(heroId, loadout, stageId, battle.state.endless !== undefined).then(() => {
+    const { heroId, loadout, stageId, duelBoss } = battle.state.config;
+    void renderer.preloadHero(heroId, loadout, stageId, battle.state.endless !== undefined, duelBoss).then(() => {
       window.clearTimeout(wait);
       readyToFight();
     });
@@ -138,7 +144,7 @@ export function BattleView({
     let knockoutStarted: number | null = null;
     let knockoutElapsed: number | undefined;
     const size = () => {
-      const scale = Math.min(2, window.devicePixelRatio);
+      const scale = Math.min(1.5, window.devicePixelRatio > 0 ? window.devicePixelRatio : 1);
       const rect = node.getBoundingClientRect();
       node.width = Math.max(1, Math.round(rect.width * scale));
       node.height = Math.max(1, Math.round(rect.height * scale));
@@ -160,7 +166,7 @@ export function BattleView({
         if (pauseOpen) audio.stop();
         else audio.stopCombat();
       }
-      pending = stopped || previous === 0 ? 0 : Math.min(4 * duration, pending + (time - previous) * feedback.timeScale);
+      pending = stopped || previous === 0 ? 0 : Math.min(2 * duration, pending + (time - previous) * feedback.timeScale);
       previous = time;
       while (pending >= duration) {
         const held = [...pointers.current.values()];
@@ -210,7 +216,7 @@ export function BattleView({
         knockoutElapsed = time - knockoutStarted;
       }
       renderer.draw(context, battle.state, reducedMotion, knockoutElapsed, feedback);
-      if (time - lastHud >= 45) {
+      if (time - lastHud >= 85) {
         setHud(summarize(battle.state));
         lastHud = time;
       }

@@ -32,7 +32,8 @@ interface CreaturePosition {
 
 interface CreaturePose {
   progress?: number;
-  style?: 0 | 1 | 2;
+  style?: 0 | 1 | 2 | 3;
+  vanishing?: number;
 }
 
 interface CreatureWeight {
@@ -96,21 +97,46 @@ export async function preloadCreatureSprites(ids: Iterable<CreatureId>): Promise
   await Promise.all(Array.from(new Set(ids), preloadCreature));
 }
 
-const DOG_RUN_CYCLE = [2, 3, 4, 2] as const;
+const DOG_RUN_CYCLE_12 = [2, 3, 4, 2] as const;
+const DOG_RUN_CYCLE_16 = [2, 3, 4, 5] as const;
 
-function frameIndex(id: CreatureId, motion: CreatureSpriteMotion, age: number, progress: number | undefined, style: 0 | 1 | 2, frameCount: number): number {
+function frameIndex(id: CreatureId, motion: CreatureSpriteMotion, age: number, progress: number | undefined, style: 0 | 1 | 2 | 3, frameCount: number): number {
+  if (frameCount >= 16) {
+    const p = progress ?? 0.5;
+    switch (motion) {
+      case 'idle':
+        return Math.floor(age / 12) % 2;
+      case 'walk':
+      case 'run':
+        return DOG_RUN_CYCLE_16[Math.floor(age / 4) % DOG_RUN_CYCLE_16.length] ?? 2;
+      case 'warn':
+        return style === 0 ? 6 : style === 1 ? 9 : style === 2 ? 11 : 13;
+      case 'strike':
+        if (style === 0) return p < 0.45 ? 7 : 8;
+        if (style === 1) return p < 0.35 ? 9 : 10;
+        if (style === 2) return 12;
+        return p < 0.48 ? 14 : 15;
+      case 'recover':
+        if (p >= 0.65) return 0;
+        return style === 0 ? 8 : style === 3 ? 15 : 5;
+      case 'hurt':
+      case 'death':
+        return 5;
+    }
+  }
   if (frameCount >= 12) {
+    const s = style % 3;
     switch (motion) {
       case 'idle':
         return id === 'nue' ? Math.floor(age / 5) % 4 : Math.floor(age / 14) % 2;
       case 'walk':
       case 'run':
         if (id === 'nue') return Math.floor(age / 4) % 4;
-        return DOG_RUN_CYCLE[Math.floor(age / 4) % DOG_RUN_CYCLE.length] ?? 2;
+        return DOG_RUN_CYCLE_12[Math.floor(age / 4) % DOG_RUN_CYCLE_12.length] ?? 2;
       case 'warn':
-        return style === 0 ? 6 : style === 1 ? 8 : 10;
+        return s === 0 ? 6 : s === 1 ? 8 : 10;
       case 'strike':
-        return style === 0 ? 7 : style === 1 ? 9 : 11;
+        return s === 0 ? 7 : s === 1 ? 9 : 11;
       case 'recover':
         if (progress !== undefined && progress >= 0.65) return 0;
         return 5;
@@ -173,6 +199,7 @@ export function drawCreatureSprite(
   const image = textures.get(id);
   const progress = pose?.progress === undefined ? undefined : unit(pose.progress);
   const style = pose?.style ?? 0;
+  const vanishing = pose?.vanishing === undefined ? 0 : unit(pose.vanishing);
   const frame = atlas?.frames[frameIndex(id, motion, age, progress, style, atlas.frames.length)];
   if (atlas === undefined || frame === undefined || image === undefined) return false;
 
@@ -181,6 +208,19 @@ export function drawCreatureSprite(
   context.save();
   context.translate(x, y);
   context.scale(facing, 1);
+  if (vanishing > 0) {
+    context.globalAlpha *= Math.max(0, 1 - vanishing ** 1.15);
+    if (!reducedMotion) {
+      if (id === 'nue') {
+        context.translate(0, -vanishing * 22);
+        context.scale(1 + vanishing * 0.08, 1 - vanishing * 0.18);
+      } else {
+        // Sink smoothly back down into the shadow ink pool!
+        context.translate(0, vanishing * 18);
+        context.scale(1 + vanishing * 0.12, Math.max(0.2, 1 - vanishing * 0.65));
+      }
+    }
+  }
   const weight = weights[id];
   if (weight !== undefined) {
     poseCreature(context, weight, motion, progress ?? (motion === 'death' ? unit(age / 28) : 0.32), reducedMotion);

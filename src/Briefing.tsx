@@ -1,4 +1,4 @@
-import { ArrowRight, Diamond, Settings2, Trophy } from 'lucide-react';
+import { ArrowRight, Diamond, Settings2, Swords, Trophy } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { HEROES } from '@/game/data';
 import type { EndlessCheckpoint } from '@/game/endless-checkpoint';
@@ -7,9 +7,9 @@ import rosterArt from '@/assets/menu/briefing-hall.webp';
 import type { HeroInfo } from '@/game/types';
 import { HERO_PORTRAITS } from './portraits';
 
-export type MenuScreen = 'home' | 'roster' | 'stages';
+export type MenuScreen = 'home' | 'duel' | 'roster' | 'stages';
 
-const screenLabels: Record<MenuScreen, string> = { home: '首页', roster: '角色', stages: '地图' };
+const screenLabels: Record<MenuScreen, string> = { home: '首页', duel: '单挑', roster: '角色', stages: '地图' };
 
 interface BriefingProps {
   screen: MenuScreen;
@@ -121,11 +121,12 @@ interface MenuHomeProps {
   checkpoint: EndlessCheckpoint | null;
   onResume: () => void;
   onPlay: () => void;
+  onDuel: () => void;
   onRoster: () => void;
   onMaps: () => void;
 }
 
-export function MenuHome({ hero, best, checkpoint, onResume, onPlay, onRoster, onMaps }: MenuHomeProps) {
+export function MenuHome({ hero, best, checkpoint, onResume, onPlay, onDuel, onRoster, onMaps }: MenuHomeProps) {
   return (
     <section className="menu-home">
       <div className="home-copy">
@@ -134,7 +135,7 @@ export function MenuHome({ hero, best, checkpoint, onResume, onPlay, onRoster, o
           同人试玩
         </p>
         <h1>无尽结界</h1>
-        <p className="home-description">随机入场，清退一波又一波咒灵。选择本局强化，每三波迎战一位首领。</p>
+        <p className="home-description">支持无尽试炼与 Boss 1v1 单挑对决。自由挑选咒术师与宿傩等特级首领正面交锋。</p>
         <div className="home-status">
           <div className="home-fighter">
             <img src={HERO_PORTRAITS[hero.id]} alt="" />
@@ -165,6 +166,10 @@ export function MenuHome({ hero, best, checkpoint, onResume, onPlay, onRoster, o
           <button type="button" className={checkpoint === null ? 'primary' : 'menu-secondary'} data-testid="home-start-endless" onClick={onPlay}>
             {checkpoint === null ? '开始无尽' : '新开一局'}
             {checkpoint === null && <ArrowRight size={17} aria-hidden="true" />}
+          </button>
+          <button type="button" className="menu-secondary duel-cta" data-testid="home-open-duel" onClick={onDuel}>
+            <Swords size={16} aria-hidden="true" />
+            单挑 Boss
           </button>
           <button type="button" className="menu-secondary" data-testid="home-open-roster" onClick={onRoster}>
             选择角色

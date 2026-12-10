@@ -163,8 +163,14 @@ export function drawBossSprite(
   if (motion === 'death') {
     context.globalAlpha *= 1 - Math.max(0, Math.min(1, (age - 3) / 25));
   } else if (phase === 2 && !reducedMotion) {
-    context.shadowColor = phaseColors[id];
-    context.shadowBlur = 6;
+    const pulse = 0.14 + 0.08 * Math.sin(age * 0.18);
+    context.save();
+    context.globalAlpha *= pulse;
+    context.fillStyle = phaseColors[id];
+    context.beginPath();
+    context.ellipse(0, -frame.anchorY * scale * 0.42, frame.w * scale * 0.36, frame.h * scale * 0.44, 0, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
   }
   drawCell(context, image, frame, scale);
   context.restore();
