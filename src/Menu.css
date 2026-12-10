@@ -184,7 +184,8 @@
   gap: 8px;
   margin-block: clamp(12px, 3vh, 23px);
 }
-.home-status > div {
+.home-status > div,
+.home-status > .home-fighter {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -194,6 +195,23 @@
   background: #181630dc;
   border: 1px solid #bab0ef47;
   border-radius: 8px;
+  text-align: left;
+}
+.home-fighter {
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    box-shadow 140ms ease;
+}
+.home-fighter:hover {
+  border-color: #c5b6ff;
+  background: #232046f0;
+  box-shadow: 0 0 16px #8676e650;
+}
+.fighter-switch-icon {
+  color: #cabfff;
+  flex-shrink: 0;
 }
 .home-status img {
   width: 33px;
@@ -760,23 +778,6 @@
   justify-content: space-between;
   gap: 12px;
 }
-.duel-rules {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
-.duel-rules span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 99px;
-  border: 1px solid #b8c2ff3d;
-  background: #131830c2;
-  color: #dce4ff;
-  font-size: 0.74rem;
-}
 .duel-start {
   display: inline-flex;
   align-items: center;
@@ -967,5 +968,254 @@
   }
   .duel-vs-divider {
     display: none;
+  }
+}
+
+.duel-boss-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.duel-cleared-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: #173a2d;
+  border: 1px solid #63d8a099;
+  color: #bdf7da;
+}
+.map-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.map-header-row .menu-section-title {
+  margin-bottom: 0;
+}
+.map-hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 3px 9px 3px 4px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--hero-color) 65%, transparent);
+  background: #14192ee8;
+  color: #f2f4ff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.map-hero-chip:hover {
+  border-color: var(--hero-color);
+  background: #212848;
+}
+.map-hero-chip img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+
+.hero-switcher-dialog {
+  width: min(92vw, 880px);
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #9ea6f466;
+  border-radius: 16px;
+  background: #0d1022f6;
+  color: #f5f2ff;
+  box-shadow: 0 24px 64px #02030ad9;
+  overflow: hidden;
+}
+.hero-switcher-dialog::backdrop {
+  background: #070813cc;
+  backdrop-filter: blur(4px);
+}
+.hero-switcher-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 26px);
+  padding: 14px 18px;
+  gap: 12px;
+}
+.hero-switcher-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #a9b2f528;
+  padding-bottom: 10px;
+}
+.hero-switcher-head h2 {
+  font-size: 1.15rem;
+  font-weight: 850;
+}
+.hero-switcher-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #a5aef244;
+  background: #171c36;
+  color: #e8ecff;
+  cursor: pointer;
+}
+.hero-switcher-close:hover {
+  border-color: #c2c8ff;
+  background: #252b4f;
+}
+.hero-switcher-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.96fr) minmax(0, 1.14fr);
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.hero-switcher-list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.hero-switch-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1.5px solid #8c97cf38;
+  background: #141932e0;
+  text-align: left;
+  cursor: pointer;
+}
+.hero-switch-card[aria-pressed='true'] {
+  border-color: var(--hero-color);
+  background: color-mix(in srgb, var(--hero-color) 16%, #141934);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--hero-color) 32%, transparent);
+}
+.hero-switch-card img {
+  width: 48px;
+  height: 48px;
+  border-radius: 9px;
+  object-fit: cover;
+  object-position: center 24%;
+  border: 1px solid var(--hero-color);
+  flex-shrink: 0;
+}
+.hero-switch-copy {
+  min-width: 0;
+  flex: 1;
+}
+.hero-switch-title {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.hero-switch-title strong {
+  font-size: 0.94rem;
+  color: #ffffff;
+}
+.hero-switch-title span {
+  font-size: 0.7rem;
+  color: #b7c0e2;
+}
+.hero-switch-saves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+.save-pill {
+  font-style: normal;
+  font-size: 0.65rem;
+  padding: 1px 6px;
+  border-radius: 99px;
+  border: 1px solid #96a2df38;
+  background: #0d1226;
+  color: #ced6f3;
+}
+.save-pill.endless {
+  border-color: #9e8bff88;
+  background: #23194a;
+  color: #e4dcff;
+}
+.save-pill.duel {
+  border-color: #ff7c9770;
+  background: #331325;
+  color: #ffdbe3;
+}
+.hero-switch-mark {
+  color: var(--hero-color);
+  flex-shrink: 0;
+}
+.hero-switcher-detail {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.hero-detail-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #9c9ce655;
+  background: #141931;
+}
+.hero-detail-banner img {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: center 24%;
+  flex-shrink: 0;
+}
+.hero-detail-banner h3 {
+  font-size: 1.08rem;
+  font-weight: 850;
+  margin: 1px 0 3px;
+}
+.hero-detail-banner p {
+  font-size: 0.73rem;
+  color: #cdd2eb;
+  line-height: 1.42;
+}
+.hero-switcher-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #a9b2f528;
+  padding-top: 10px;
+}
+.hero-switcher-foot .key-hint {
+  margin-top: 0;
+}
+.hero-switcher-foot .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 18px;
+  border-radius: 9px;
+  border: 1px solid #a694ed;
+  background: linear-gradient(115deg, #473ea1, #5d46b4);
+  font-weight: 800;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .hero-switcher-body {
+    grid-template-columns: 1fr;
   }
 }

@@ -170,8 +170,18 @@ function drawBossStrike(c: Canvas, hazard: Hazard, art: AttackShape): boolean {
     case BOSS_TECHNIQUE.kenjakuMelee:
       slashRakes(c, art, 2, -0.34);
       return true;
+    case BOSS_TECHNIQUE.calamityMelee2:
+    case BOSS_TECHNIQUE.hanamiMelee2:
+    case BOSS_TECHNIQUE.mahitoMelee2:
+    case BOSS_TECHNIQUE.kenjakuMelee2:
+      slashRakes(c, art, art.reduced ? 2 : 3, 0.28);
+      return true;
     case BOSS_TECHNIQUE.sukunaMelee:
       slashRakes(c, art, art.reduced ? 2 : 3, -0.46);
+      return true;
+    case BOSS_TECHNIQUE.sukunaMeleeCombo:
+      slashRakes(c, art, art.reduced ? 2 : 4, -0.22);
+      carvingCuts(c, art, false);
       return true;
     case BOSS_TECHNIQUE.calamityRush:
       slashRakes(c, art, 3, -0.49);

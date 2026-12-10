@@ -28,6 +28,8 @@ interface PooledShockwave {
   color: string;
   direction: Facing;
   reduced: boolean;
+  normal: boolean;
+  yutaNormal: boolean;
   material: HitMaterial;
   limitless: LimitlessSkill | undefined;
   targetId: number | undefined;
@@ -61,7 +63,18 @@ function drawEdgeImpact(c: CanvasRenderingContext2D, s: PooledShockwave, ageMs: 
   c.scale(s.direction * s.size, s.size);
   if (s.reduced) {
     c.globalAlpha = peak * 0.72;
-    shard(c, 0, 0, 18, -3, 0.85, '#fff5ff');
+    shard(c, 0, 0, 18, -3, 0.85, s.normal && !s.yutaNormal ? '#c4cbd8' : '#fff5ff');
+  } else if (s.normal) {
+    const spread = 1 + frac * 0.72;
+    c.globalAlpha = peak * (s.yutaNormal ? 0.78 : 0.65);
+    if (s.yutaNormal) {
+      shard(c, -1, 1, 42 * spread, -8 * spread, 0.28, '#1a2030');
+      shard(c, 0, 0, 38 * spread, -7 * spread, 0.14, '#f8fbff');
+    } else {
+      shard(c, -1, 2, 34 * spread, -8 * spread, 0.48, '#0c0d14');
+      shard(c, -2, 2, 26 * spread, -6 * spread, 0.24, s.color);
+      shard(c, 0, 0, 18 * spread, -4 * spread, 0.16, '#cfd6e2');
+    }
   } else {
     const spread = 1 + frac * 0.92;
     c.globalAlpha = peak * 0.94;
@@ -105,6 +118,8 @@ export class HitParticlePool {
     color: '',
     direction: 1,
     reduced: false,
+    normal: false,
+    yutaNormal: false,
     material: 'blade',
     limitless: undefined,
     targetId: undefined,
@@ -130,6 +145,8 @@ export class HitParticlePool {
   spawn(hit: BattleHit, profile: HitFeedbackProfile, reduced: boolean): void {
     const color = hitColorFor(hit);
     const material = resolveHitMaterial(hit);
+    const isNormal = hit.source === 'normal' && hit.crit !== true;
+    const isYutaNormal = isNormal && hit.heroId === 'yuta';
     const shock = this.shocks[this.shockCursor];
     this.shockCursor = (this.shockCursor + 1) % SHOCK_POOL_SIZE;
     if (shock !== undefined) {
@@ -137,11 +154,13 @@ export class HitParticlePool {
       shock.x = hit.x;
       shock.y = hit.y;
       shock.ageMs = 0;
-      shock.lifeMs = hit.skillId === 'gojo-red' ? 255 : 190;
-      shock.size = profile.size;
+      shock.lifeMs = hit.skillId === 'gojo-red' ? 255 : isNormal ? 140 : 190;
+      shock.size = isNormal ? profile.size * 0.78 : profile.size;
       shock.color = color;
       shock.direction = hit.direction;
       shock.reduced = reduced;
+      shock.normal = isNormal;
+      shock.yutaNormal = isYutaNormal;
       shock.material = material;
       shock.limitless = hit.periodic !== true && isLimitlessSkill(hit.skillId) ? hit.skillId : undefined;
       shock.targetId = hit.targetId;
@@ -157,14 +176,15 @@ export class HitParticlePool {
       num.ageMs = 0;
       num.lifeMs = hit.power === 'heavy' || hit.crit === true ? 560 : 460;
       num.amount = hit.amount;
-      num.color = color;
+      num.color = isNormal && !isYutaNormal ? '#dfe4ee' : color;
       num.heavy = hit.power === 'heavy' || hit.ultimate === true;
       num.crit = hit.crit === true;
       num.size = profile.size;
     }
 
-    const baseCount = reduced ? Math.max(8, Math.round(profile.particleCount * 0.35)) : hit.periodic === true ? 10 : profile.particleCount;
-    const count = this.activeSparks > 130 ? Math.max(8, Math.round(baseCount * 0.5)) : baseCount;
+    const scaled = isNormal ? Math.max(7, Math.round(profile.particleCount * 0.55)) : profile.particleCount;
+    const baseCount = reduced ? Math.max(6, Math.round(scaled * 0.35)) : hit.periodic === true ? 10 : scaled;
+    const count = this.activeSparks > 130 ? Math.max(6, Math.round(baseCount * 0.5)) : baseCount;
     const coneHalf = material === 'blade' ? 0.85 : material === 'heavy' ? 1.35 : 1.1;
     for (let i = 0; i < count; i++) {
       const spark = this.sparks[this.sparkCursor];
@@ -178,11 +198,23 @@ export class HitParticlePool {
       spark.y = hit.y + (Math.random() - 0.5) * 8;
       spark.vx = Math.cos(spread) * speed * hit.direction;
       spark.vy = Math.sin(spread) * speed - (65 + Math.random() * 55);
-      spark.size = material === 'heavy' ? 2.1 + Math.random() * 3.4 : 1.3 + Math.random() * 2.5;
+      spark.size = material === 'heavy' ? 2.1 + Math.random() * 3.4 : isNormal ? 1.0 + Math.random() * 1.8 : 1.3 + Math.random() * 2.5;
       spark.ageMs = 0;
-      spark.lifeMs = 200 + Math.random() * 300;
+      spark.lifeMs = isNormal ? 160 + Math.random() * 200 : 200 + Math.random() * 300;
       spark.material = material;
-      spark.color = i % 3 === 0 ? '#ffffff' : i % 5 === 0 && material === 'cursed' ? '#140c24' : color;
+      spark.color = isNormal
+        ? isYutaNormal
+          ? i % 2 === 0
+            ? '#f8fbff'
+            : '#c6d2e2'
+          : i % 3 === 0
+            ? '#9aa3b4'
+            : '#141720'
+        : i % 3 === 0
+          ? '#ffffff'
+          : i % 5 === 0 && material === 'cursed'
+            ? '#140c24'
+            : color;
     }
   }
 

@@ -1,4 +1,5 @@
 import { BLUE_PALETTE, drawEnergySphere, drawFusionFlash, drawOrbitalBridge, drawPurpleExplosion, RED_PALETTE, VIOLET_PALETTE } from './hollow-purple-burst';
+import { drawSphereCrackle, purpleOrbScale, PURPLE_START_SCALE } from './hollow-purple-crackle';
 import { drawPurpleGroundPlow } from './hollow-purple-plow';
 import { GOJO_PURPLE_BURST_FRAME, GOJO_PURPLE_CONTACT_FRAMES, GOJO_PURPLE_STARTUP, hollowPurpleChargeFrames } from './hollow-purple-timing';
 import { drawPurpleFlares, drawPurpleFractures, drawPurpleScatter, type PurplePalette } from './hollow-purple-particles';
@@ -120,10 +121,11 @@ function whiteGap(c: Canvas, x: number, y: number, radius: number, power: number
   c.restore();
 }
 
-function violetOrb(c: Canvas, x: number, y: number, radius: number, time: number, reduced: boolean): void {
+function violetOrb(c: Canvas, x: number, y: number, radius: number, time: number, reduced: boolean, tick = time, crackle = 1): void {
   const phase = reduced ? 0.15 : time * 0.21;
   drawEnergySphere(c, x, y, radius, VIOLET_PALETTE, phase, reduced, true);
-  drawPurpleFractures(c, { x, y, radius: radius * 1.06, age: time, power: 0.98, tint: VIOLET_PALETTE, seed: 13, reduced });
+  drawPurpleFractures(c, { x, y, radius: radius * 1.06, age: time, power: 0.62, tint: VIOLET_PALETTE, seed: 13, reduced });
+  drawSphereCrackle(c, { x, y, radius: radius * 1.02, tick, seed: 29, power: crackle, reduced });
 }
 
 interface ChargingOrb {
@@ -237,7 +239,8 @@ export function drawHollowFireCharge(c: Canvas, amount: number, facing: Facing, 
   if (purpleEnergy <= 0) return;
   c.save();
   c.globalAlpha *= purpleEnergy;
-  const radius = 26 + 18 * purpleEnergy + bloom * (reduced ? 22 : 34);
+  // The fused core stays compact in the palm; it only swells into the full sphere after release.
+  const radius = 78 * PURPLE_START_SCALE * (0.45 + 0.4 * purpleEnergy + 0.15 * bloom);
   drawFusionFlash(c, originX, originY, (age - flashAt) / 26, reduced);
   const starFade = decay(unit((age - flashAt) / 26), 0.1, 0.9);
   if (starFade > 0.02) {
@@ -302,8 +305,9 @@ export function drawHollowFire(c: Canvas, fx: Effect, reduced: boolean): void {
     const clear = fx.waveGround?.clear ?? 0;
     c.save();
     c.globalAlpha *= decay(clear, 0, 0.24);
-    // MASSIVE Hollow Purple sphere plowing directly into the ground!
-    const size = (reduced ? 62 : fx.enhanced === true ? 84 : 78) * (1 - 0.34 * clear);
+    // Hollow Purple leaves the palm compact and keeps swelling while it plows forward.
+    const grow = purpleOrbScale(distance);
+    const size = (reduced ? 62 : fx.enhanced === true ? 84 : 78) * grow * (1 - 0.34 * clear);
     const headX = head.x + fx.facing * 18 * decay(distance / 45, 0, 1);
     const wake = { x: headX, y: head.y, radius: size, power: 1, tint: VIOLET_PALETTE, seed: fx.id, reduced };
     slipstreamRings(c, headX, head.y, size, fx.facing, distance, reduced);
@@ -315,7 +319,7 @@ export function drawHollowFire(c: Canvas, fx: Effect, reduced: boolean): void {
     }
     drawPurpleFlares(c, { ...wake, age: distance / 108 });
     fireTail(c, headX, head.y, size * 0.72, fx.facing, VIOLET_PALETTE, distance * 0.048, reduced);
-    violetOrb(c, headX, head.y, size, distance * 0.44, reduced);
+    violetOrb(c, headX, head.y, size, distance * 0.44, reduced, distance / 17, 0.75 + 0.25 * grow);
     c.restore();
   }
 
@@ -326,7 +330,9 @@ export function drawHollowFire(c: Canvas, fx: Effect, reduced: boolean): void {
   if (progress < burstAt) {
     const buildup = unit(progress / burstAt);
     const shiver = reduced ? 0 : Math.sin(time * 1.15) * (3.5 + buildup * 4.5);
-    const size = (reduced ? 64 : 82) + shiver + 20 * easeOut(buildup * 1.3);
+    const reached = purpleOrbScale(Math.abs(x - (fx.castOrigin?.x ?? x)));
+    const swell = reached + (1 - reached) * easeOut(buildup * 1.2);
+    const size = ((reduced ? 64 : 82) + 20 * easeOut(buildup * 1.3)) * swell + shiver;
     c.save();
     c.translate(x - fx.facing * 12, y);
 
@@ -356,7 +362,7 @@ export function drawHollowFire(c: Canvas, fx: Effect, reduced: boolean): void {
       flow: 'gather',
     });
 
-    violetOrb(c, 0, 0, size, time * 2.8, reduced);
+    violetOrb(c, 0, 0, size, time * 2.8, reduced, time, 1);
     whiteGap(c, fx.facing * size * 0.4, -6, size * (reduced ? 1.35 : 2.1), Math.max(0.35, buildup));
     c.restore();
     return;

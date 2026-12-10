@@ -108,7 +108,7 @@ export function resolveHitMaterial(hit: Pick<BattleHit, 'skillId' | 'source' | '
   return hit.power === 'heavy' ? 'heavy' : 'blade';
 }
 
-export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit'>): string {
+export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit' | 'source' | 'heroId'>): string {
   if (hit.crit === true && hit.outgoing) return '#ffe678';
   switch (hit.skillId ?? '') {
     case 'gojo-blue':
@@ -148,6 +148,13 @@ export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit'
     case 'yuta-domain':
       return '#ffcce8';
     default:
-      return hit.outgoing ? '#ffd6a9' : '#ff6b8b';
+      if (!hit.outgoing) return '#ff6b8b';
+      if (hit.source === 'normal') {
+        if (hit.heroId === 'yuta') return '#e6edf6';
+        if (hit.heroId === 'megumi') return '#343a48';
+        if (hit.heroId === 'geto') return '#4c425c';
+        return '#4f5a74';
+      }
+      return '#ffd6a9';
   }
 }

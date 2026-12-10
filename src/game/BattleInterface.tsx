@@ -14,8 +14,6 @@ import {
   Orbit,
   Pause,
   PawPrint,
-  Play,
-  RotateCw,
   Sparkles,
   Swords,
   Target,
@@ -24,10 +22,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import { HERO_PORTRAITS } from '@/portraits';
+import { BattlePauseDialog } from './BattlePauseDialog';
 import type { BattleHud, Joystick } from './BattleView';
 import { CURSES, HEROES, STAGES } from './data';
 import { endlessSkillCooldown, endlessSkillCost } from './endless';
-import { EndlessUpgrade, EndlessUpgradeHistory } from './EndlessUpgrade';
+import { EndlessUpgrade } from './EndlessUpgrade';
 import { SKILL_ACTIONS, type Action, type RunConfig, type SkillKind, type UpgradeId } from './types';
 import './BattleHud.css';
 
@@ -128,8 +127,8 @@ export function BattleInterface({
           icon: domainIcons[skill.id] ?? (skill.summon === 'dogs' ? PawPrint : skill.summon === 'nue' ? Bird : skillIcons[skill.kind]),
           color: skill.color,
           cool: hud.cooldowns[index] ?? 0,
-          full: duel ? Math.max(24, Math.round(skill.cooldown * 0.45)) : endlessSkillCooldown(skill.cooldown, run?.upgrades.refinement),
-          cost: duel ? Math.max(4, Math.round(skill.cost * 0.75)) : endlessSkillCost(skill.cost, run?.upgrades.efficiency),
+          full: endlessSkillCooldown(skill.cooldown, run?.upgrades.refinement),
+          cost: endlessSkillCost(skill.cost, run?.upgrades.efficiency),
           ultimate: index === 3,
         },
       ];
@@ -139,7 +138,7 @@ export function BattleInterface({
   return (
     <main className="battle-root" style={{ '--stage-accent': map.color } as CSSProperties}>
       <div className="battle-surface" data-testid="battle-surface" data-blocked={blocked || undefined}>
-        <canvas ref={canvas} aria-label={duel ? `单挑对决 ${bossName}` : run === undefined ? map.title : '无尽试炼'} aria-busy={!ready} />
+        <canvas ref={canvas} aria-label={duel ? `挑战模式 ${bossName}` : run === undefined ? map.title : '无尽试炼'} aria-busy={!ready} />
         <div className="battle-header">
           <div className="fighter-hud">
             <span className="hud-portrait" style={{ borderColor: hero.color }}>
@@ -165,8 +164,8 @@ export function BattleInterface({
           </div>
           {duel ? (
             <div className="room-indicator duel-indicator" data-testid="battle-room">
-              <strong>单挑对决 · VS</strong>
-              <span>短冷却 · 高咒力</span>
+              <strong>挑战模式 · VS</strong>
+              <span>{bossName}</span>
             </div>
           ) : run === undefined ? (
             <div className="room-indicator" data-testid="battle-room">
@@ -188,6 +187,11 @@ export function BattleInterface({
           <div className="boss-hud">
             <div className="boss-hud-name">
               <strong>{bossName}</strong>
+              {duel && (
+                <small className="boss-hp-num" aria-hidden="true">
+                  {Math.ceil(hud.bossHp)}/{hud.bossMax}
+                </small>
+              )}
               {(hud.bossPhase === 2 || hud.bossCounter) && (
                 <small data-counter={hud.bossCounter || undefined}>
                   {[hud.bossPhase === 2 ? '第二阶段' : '', hud.bossCounter ? '可反击' : ''].filter(Boolean).join(' · ')}
@@ -196,6 +200,7 @@ export function BattleInterface({
             </div>
             <div
               className="bar boss"
+              data-duel={duel || undefined}
               role="meter"
               aria-label={`${bossName}生命`}
               aria-valuenow={Math.ceil(hud.bossHp)}
@@ -269,27 +274,7 @@ export function BattleInterface({
           </>
         )}
         {!pauseOpen && run !== undefined && run.choices.length > 0 && <EndlessUpgrade run={run} onSelect={onSelectUpgrade} onPause={pause} />}
-        {pauseOpen && (
-          <div className="pause-overlay">
-            <section role="dialog" aria-modal="true" aria-label={portrait ? '横屏后继续' : '战斗暂停'}>
-              {portrait ? <RotateCw size={26} /> : <Pause size={26} />}
-              <h2>{portrait ? '横屏后继续' : '战斗暂停'}</h2>
-              <button type="button" className="primary" data-testid="resume-battle" disabled={portrait} onClick={onResume}>
-                <Play size={16} />
-                继续
-              </button>
-              <button type="button" data-testid="exit-battle" onClick={onExit}>
-                {duel ? '返回单挑界面' : run === undefined ? '返回地图' : '保存并返回首页'}
-              </button>
-              {run !== undefined && Object.keys(run.upgrades).length > 0 && (
-                <details className="pause-upgrades">
-                  <summary data-testid="show-endless-upgrades">本局强化</summary>
-                  <EndlessUpgradeHistory upgrades={run.upgrades} />
-                </details>
-              )}
-            </section>
-          </div>
-        )}
+        {pauseOpen && <BattlePauseDialog portrait={portrait} duel={duel} run={run} onResume={onResume} onExit={onExit} />}
       </div>
     </main>
   );

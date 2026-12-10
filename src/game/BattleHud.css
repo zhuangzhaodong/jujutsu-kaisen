@@ -206,9 +206,23 @@
   color: #bdf1d2;
 }
 
+.boss-hud-name .boss-hp-num {
+  color: #ffc8d4;
+  font-size: 0.78em;
+  font-variant-numeric: tabular-nums;
+}
+
 .bar.boss {
-  width: clamp(100px, 27vw, 260px);
-  height: 6px;
+  width: clamp(136px, 32vw, 310px);
+  height: 10px;
+  border-radius: 4px;
+}
+
+.bar.boss[data-duel] {
+  width: clamp(160px, 38vw, 360px);
+  height: 13px;
+  border: 1px solid #ffb3c166;
+  box-shadow: 0 2px 12px #00000080;
 }
 
 .bar.boss i {

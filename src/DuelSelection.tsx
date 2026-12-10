@@ -1,5 +1,6 @@
-import { ArrowLeft, Flame, RotateCcw, Swords, Zap } from 'lucide-react';
+import { ArrowLeft, Check, RotateCcw, Swords } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import { DUEL_BOSS_HP_SCALE } from '@/game/boss-techniques';
 import { CURSES, HEROES, STAGES } from '@/game/data';
 import { STAGE_BACKDROPS } from '@/game/stage-art';
 import { BOSS_IDS, HERO_IDS, type BossId, type HeroId, type StageId } from '@/game/types';
@@ -24,36 +25,26 @@ const bossMovesSummary: Record<BossId, string> = {
 interface DuelSelectionProps {
   heroId: HeroId;
   bossId: BossId;
+  duelCleared: readonly BossId[];
   onSelectHero: (id: HeroId) => void;
   onSelectBoss: (id: BossId) => void;
   onStartDuel: () => void;
 }
 
-export function DuelSelection({ heroId, bossId, onSelectHero, onSelectBoss, onStartDuel }: DuelSelectionProps) {
+export function DuelSelection({ heroId, bossId, duelCleared, onSelectHero, onSelectBoss, onStartDuel }: DuelSelectionProps) {
   const hero = HEROES[heroId];
   const boss = CURSES[bossId];
   const arena = STAGES[bossStageMap[bossId]];
 
   return (
-    <section className="duel-layout" aria-label="单挑 Boss 对决">
+    <section className="duel-layout" aria-label="挑战模式">
       <div className="duel-head">
         <div>
-          <h1 className="menu-section-title">单挑对决 · Boss VS</h1>
-          <p className="duel-rules">
-            <span>
-              <Zap size={13} aria-hidden="true" /> 技能冷却 −55%
-            </span>
-            <span>
-              <Flame size={13} aria-hidden="true" /> 200 咒力满蓝开局
-            </span>
-            <span>
-              <Swords size={13} aria-hidden="true" /> 1v1 首领普攻对拼
-            </span>
-          </p>
+          <h1 className="menu-section-title">挑战模式 · Boss VS</h1>
         </div>
         <button type="button" className="primary duel-start" data-testid="start-boss-duel" onClick={onStartDuel}>
           <Swords size={17} aria-hidden="true" />
-          开始单挑
+          开始挑战
         </button>
       </div>
 
@@ -96,11 +87,12 @@ export function DuelSelection({ heroId, bossId, onSelectHero, onSelectBoss, onSt
         </div>
 
         <div className="duel-panel">
-          <h2>敌方首领（含两面宿傩原著招式）</h2>
-          <div className="duel-boss-list" role="group" aria-label="选择单挑首领">
+          <h2>敌方首领（首领瞬移 / 格挡 / 突进对抗）</h2>
+          <div className="duel-boss-list" role="group" aria-label="选择挑战首领">
             {BOSS_IDS.map((id) => {
               const item = CURSES[id];
               const stageId = bossStageMap[id];
+              const cleared = duelCleared.includes(id);
               return (
                 <button
                   key={id}
@@ -117,7 +109,14 @@ export function DuelSelection({ heroId, bossId, onSelectHero, onSelectBoss, onSt
                   <div className="duel-boss-copy">
                     <div className="duel-boss-title">
                       <strong>{item.name}</strong>
-                      <em>{item.grade}</em>
+                      <div className="duel-boss-badges">
+                        {cleared && (
+                          <span className="duel-cleared-badge">
+                            <Check size={11} aria-hidden="true" /> 已击败
+                          </span>
+                        )}
+                        <em>{item.grade}</em>
+                      </div>
                     </div>
                     <small>{bossMovesSummary[id]}</small>
                   </div>
@@ -128,7 +127,7 @@ export function DuelSelection({ heroId, bossId, onSelectHero, onSelectBoss, onSt
           <div className="duel-preview-strip" style={{ '--card-accent': boss.color } as CSSProperties}>
             <span className="duel-badge boss">主场</span>
             <strong>{arena.title}</strong>
-            <small>HP {Math.round(boss.hp * 1.25)}</small>
+            <small>HP {Math.round(boss.hp * DUEL_BOSS_HP_SCALE)}</small>
           </div>
         </div>
       </div>
@@ -156,11 +155,11 @@ export function DuelResults({ result, onRematch, onChange }: { result: DuelResul
           <Swords size={26} />
         </span>
         <p className="caption">
-          单挑对决 · {hero.name} VS {boss.name}
+          挑战模式 · {hero.name} VS {boss.name}
         </p>
-        <h1>{result.won ? '决斗胜利' : '惜败退场'}</h1>
+        <h1>{result.won ? '挑战胜利' : '挑战失败'}</h1>
         <p>
-          用时 {result.seconds} 秒 · {result.won ? `成功正面击败 ${boss.name}！` : '观察首领普攻与术式预警空隙，善用短冷却术式反打。'}
+          用时 {result.seconds} 秒 · {result.won ? `成功正面击败 ${boss.name}！` : '观察首领瞬移、格挡与近身连招空隙，抓住破绽反击。'}
         </p>
         <div className="result-buttons">
           <button type="button" className="primary" data-testid="duel-rematch" onClick={onRematch}>

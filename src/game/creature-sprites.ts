@@ -228,6 +228,12 @@ export function drawCreatureSprite(
     const p = Math.max(0, Math.min(1, age / 28));
     if (!reducedMotion) context.rotate(-1.1 * p);
     context.globalAlpha *= 1 - p;
+  } else if ((id === 'dogs' && (style === 1 || style === 2)) || (id === 'dogs-white' && (style === 0 || style === 2))) {
+    if (motion === 'strike' && !reducedMotion) {
+      context.translate(8, -2);
+      context.rotate(style === 2 ? 0.08 : 0.04);
+      context.scale(1.13, 0.91);
+    }
   } else if (id === 'nue' && !reducedMotion) {
     if (motion === 'walk' || motion === 'idle') {
       context.translate(0, 3.2 * Math.sin((age * Math.PI) / 8));

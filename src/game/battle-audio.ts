@@ -284,6 +284,9 @@ export class BattleAudio {
       case 'guard':
         this.effect('guard', 'impact', 0.46, 3, time);
         return;
+      case 'bossDodge':
+        this.effect('air', 'motion', 0.56, 2, time);
+        return;
       case 'landing':
         this.effect('light', 'motion', 0.19, 1, time);
         return;

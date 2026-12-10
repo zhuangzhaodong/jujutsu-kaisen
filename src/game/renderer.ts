@@ -1,3 +1,4 @@
+import { drawKatanaTrace } from './normal-attack-trace';
 import { drawContactImpact, drawSkillBackdrop, drawSkillEffect, drawSkillWindup, drawSummonAura } from './skill-effects';
 import { drawHeroScreenOverlay } from './hero-overlays';
 import { drawBlueWarpTrail } from './lapse-blue-effects';
@@ -1930,38 +1931,9 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
     drawActorFrame(c, config.heroId, fallback, artFrame, props);
   }
   c.restore();
-  // Crisp anime crescent swing arc on basic 3-hit normal combos!
-  if (pose !== null && pose.action === 'attack' && releaseAge > 0 && releaseAge <= pose.active + 2) {
-    const swingT = clamp((releaseAge - 1) / Math.max(1, pose.active + 1), 0, 1);
-    const fade = (1 - swingT) ** 1.3;
-    const hitStage = pose.combo ?? 1;
-    const accent = HEROES[config.heroId].color;
-    const radius = 56 + hitStage * 12;
-    const tilt = hitStage === 1 ? -0.35 : hitStage === 2 ? 0.28 : -0.12;
-    c.save();
-    c.translate(x + facing * (22 + hitStage * 6), y - 54);
-    c.scale(facing, 1);
-    c.rotate(tilt);
-    c.globalAlpha = fade * (reducedMotion ? 0.55 : 0.92);
-    c.fillStyle = config.heroId === 'megumi' ? '#070a0ee0' : '#0b0e1ee0';
-    c.beginPath();
-    c.arc(0, 0, radius, -1.15, 0.92);
-    c.arc(-14, 2, radius * 0.72, 0.86, -1.08, true);
-    c.closePath();
-    c.fill();
-    c.fillStyle = accent;
-    c.beginPath();
-    c.arc(2, 0, radius * 0.95, -1.08, 0.84);
-    c.arc(-8, 1, radius * 0.76, 0.78, -1.0, true);
-    c.closePath();
-    c.fill();
-    c.fillStyle = '#ffffff';
-    c.beginPath();
-    c.arc(4, 0, radius * 0.9, -0.92, 0.68);
-    c.arc(-1, 0, radius * 0.82, 0.62, -0.84, true);
-    c.closePath();
-    c.fill();
-    c.restore();
+  // Only Yuta's katana leaves a thin, pale steel trace; other normal hits stay sprite-only and dark.
+  if (config.heroId === 'yuta' && pose !== null && pose.action === 'attack' && releaseAge > 0 && releaseAge <= pose.active + 2) {
+    drawKatanaTrace(c, x, y, facing, pose.combo ?? 1, clamp((releaseAge - 1) / Math.max(1, pose.active + 1), 0, 1), reducedMotion);
   }
   if (player.guard > 0) {
     glow(c, x, y - 43, 52, '#5cbdf4', 0.33);
@@ -2045,6 +2017,8 @@ function enemy(
   oval(c, x, FLOOR + 3, width / 2, 5, '#0c1121b8');
   // Enemy velocity is in world pixels per tick.
   const spriteMotion = enemyMotion(unit, 60);
+  const guarding = (unit.guard ?? 0) > 0;
+  const bossMotion = guarding ? 'brace' : spriteMotion;
   const fall = unit.knockdown;
   const spriteFrame = spriteMotion === 'death' ? 0 : frame + unit.id * 3;
   const progress = unit.attackProgress;
@@ -2054,7 +2028,7 @@ function enemy(
       ? drawBossSprite(
           target,
           appearance,
-          spriteMotion,
+          bossMotion,
           spriteFrame,
           { x, y, facing, phase, size: boss ? 1 : 0.7, ...(gait === undefined ? {} : { gait }) },
           reducedMotion,
@@ -2072,6 +2046,34 @@ function enemy(
     else if (!sprite(target)) drawActorFrame(target, appearance, motion, af, { x, y, facing, phase, scale: boss ? 1.19 : 0.82 });
     target.restore();
   };
+  if (!reducedMotion && unit.blinkFrom !== undefined) {
+    const fade = 1 - unit.blinkFrom.age / 14;
+    if (fade > 0.04) {
+      for (const [lerp, opacity] of [
+        [0, 0.36],
+        [0.45, 0.22],
+      ] as const) {
+        c.save();
+        c.translate((unit.blinkFrom.x - x) * (1 - lerp), 0);
+        c.globalAlpha *= fade * opacity;
+        paint(c);
+        c.restore();
+      }
+    }
+  }
+  if (!reducedMotion && fall === undefined && (unit.dashFrames ?? 0) > 0 && Math.abs(unit.vx) > 6) {
+    const dir = Math.sign(unit.vx);
+    for (const [offset, opacity] of [
+      [-18, 0.28],
+      [-36, 0.14],
+    ] as const) {
+      c.save();
+      c.translate(dir * offset, 0);
+      c.globalAlpha *= opacity;
+      paint(c);
+      c.restore();
+    }
+  }
   if (!reducedMotion && fall?.phase === 'airborne' && Math.abs(unit.vx) > 1.2) {
     for (const [delay, opacity] of [
       [5, 0.15],
@@ -2085,6 +2087,26 @@ function enemy(
     }
   }
   paint(c);
+  if (guarding && unit.hp > 0) {
+    const sx0 = x + facing * 34;
+    const sy0 = y - 78;
+    const accent = CURSES[kind].color;
+    glow(c, sx0, sy0, 58, accent, 0.36);
+    c.save();
+    c.translate(sx0, sy0);
+    c.scale(facing, 1);
+    c.strokeStyle = accent;
+    c.lineWidth = 4.2;
+    c.beginPath();
+    c.ellipse(0, 0, 18, 46, 0, -1.32, 1.32);
+    c.stroke();
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.ellipse(2, 0, 17, 42, 0, -1.15, 1.15);
+    c.stroke();
+    c.restore();
+  }
   // Hit-flash is mutually exclusive with death state (hp > 0).
   if (unit.hp > 0 && amount > 0) flash.draw(c, x, y, amount, paint, heavyFlash);
   if (!boss && unit.hp < unit.maxHp && unit.hp > 0) {

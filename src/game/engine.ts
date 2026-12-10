@@ -1,5 +1,14 @@
+import { purpleOrbScale } from './hollow-purple-crackle';
 import { CURSES, HEROES, STAGES } from './data';
-import { BOSS_SECOND_PHASE_DELAY, BOSS_SECOND_PHASE_HP, bossOpeningReach, bossSignatureNames, bossStrikePlan, isBossTechniqueSource } from './boss-techniques';
+import {
+  BOSS_SECOND_PHASE_DELAY,
+  BOSS_SECOND_PHASE_HP,
+  bossOpeningReach,
+  bossSignatureNames,
+  bossStrikePlan,
+  DUEL_BOSS_HP_SCALE,
+  isBossTechniqueSource,
+} from './boss-techniques';
 import { ENEMY_FLOOR, ENEMY_LEFT, ENEMY_RIGHT, knockdownPath, knockdownPose, knockdownPosition, type KnockdownPath } from './enemy-knockdown';
 import { PLAYER_CINEMATICS } from './ultimate-cues';
 import { createEndlessRandom, endlessEncounter, endlessSkillCooldown, endlessSkillCost, offersUpgrade, rollUpgrades, UPGRADES } from './endless';
@@ -50,12 +59,14 @@ const VIEW = 960;
 const MAX_CE = 100;
 const DUEL_MAX_CE = 200;
 const PASSIVE_CE_PER_TICK = 0.03;
-const DUEL_PASSIVE_CE_PER_TICK = 0.22;
+const DUEL_PASSIVE_CE_PER_TICK = 0.18;
 const TECHNIQUE_DAMAGE_SCALE = 0.72;
 const PLAYER_WIDTH = 44;
 const PLAYER_HEIGHT = 100;
 const KB_FRICTION = 0.74;
 const SUMMON_VANISH_FRAMES = 18;
+/** Normal hits use muted, dark contact tints (Yuta's blade stays pale steel) instead of saturated hero colors. */
+const NORMAL_HIT_TINT: Record<RunConfig['heroId'], string> = { gojo: '#56627e', megumi: '#2e333f', geto: '#4b4058', yuta: '#e6ebf2' };
 const SUPER_ARMOR_SKILLS = new Set(['megumi-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain', 'yuta-speech']);
 const CINEMATIC_WAIT_SKILLS = new Set(['megumi-combination', 'geto-uzumaki', 'yuta-domain']);
 const GOJO_BLUE_LIFE = 52;
@@ -81,6 +92,10 @@ type EnemyUnit = Enemy & {
   move: Strike | null;
   launch: { speed: number; bounced: boolean } | null;
   kbVx: number;
+  evadeCooldown: number;
+  dashCooldown: number;
+  dashTimer: number;
+  dashVx: number;
   knockdownPath?: KnockdownPath;
   windDamage?: { damage: number; direction: Facing; color: string; next: number; remaining: number };
 };
@@ -324,7 +339,7 @@ export class Battle {
       platforms: duel ? [] : this.stage.platforms,
       cameraX: clamp(x - 430, 0, RIGHT + 38 - VIEW),
       gateX: GATE,
-      notice: duel && duelBoss !== undefined ? `单挑对决 · ${this.hero.name} VS ${CURSES[duelBoss].name}` : '消灭本区咒灵，解除右侧结界。',
+      notice: duel && duelBoss !== undefined ? `挑战模式 · ${this.hero.name} VS ${CURSES[duelBoss].name}` : '消灭本区咒灵，解除右侧结界。',
     };
     this.noticeUntil = 148;
     if (duel && duelBoss !== undefined) {
@@ -801,7 +816,7 @@ export class Battle {
     const blackFlash = this.combo === 2 ? this.upgradeRank('blackFlash') : 0;
     const damage = this.hero.power * move.multiplier * (1 + blackFlash * 0.35);
     const box = front(player.x, player.y - 5, player.facing, this.hero.attackRange * 1.12 + this.combo * 10);
-    const duelGainBoost = this.state.config.mode === 'duel' ? 1.6 : 1;
+    const duelGainBoost = this.state.config.mode === 'duel' ? 1.4 : 1;
     for (const target of this.units) {
       if (this.attackHits.has(target.id) || target.hp <= 0 || !intersects(box, enemyBox(target))) continue;
       if (this.attackHits.size === 0) {
@@ -814,12 +829,19 @@ export class Battle {
       this.attackHits.add(target.id);
       const power = this.combo === 0 ? 'light' : this.combo === 1 ? 'medium' : 'heavy';
       const kbDistance = this.combo === 0 ? 24 : this.combo === 1 ? 38 : 62;
-      this.hitEnemy(target, damage, blackFlash > 0 ? '#fa648f' : this.hero.color, player.facing * kbDistance, this.combo === 2 ? 20 : 10, {
-        power,
-        source: 'normal',
-        direction: player.facing,
-        ...(blackFlash > 0 ? { crit: true as const } : {}),
-      });
+      this.hitEnemy(
+        target,
+        damage,
+        blackFlash > 0 ? '#fa648f' : NORMAL_HIT_TINT[this.state.config.heroId],
+        player.facing * kbDistance,
+        this.combo === 2 ? 20 : 10,
+        {
+          power,
+          source: 'normal',
+          direction: player.facing,
+          ...(blackFlash > 0 ? { crit: true as const } : {}),
+        },
+      );
     }
   }
 
@@ -1076,7 +1098,8 @@ export class Battle {
     const { facing, color } = visual;
     const startX = visual.age === 1 ? (facing === 1 ? visual.x : visual.x + visual.w) : head.x;
     const nextX = toward(head.x, endX, GOJO_PURPLE_WAVE_SPEED);
-    const radius = 78;
+    // The hit volume grows with the visible sphere as it travels away from the palm.
+    const radius = Math.max(34, 78 * purpleOrbScale(Math.abs(nextX - (visual.castOrigin?.x ?? startX))));
     const track = {
       x: Math.min(startX, nextX) - radius,
       y: Math.min(head.y - radius, FLOOR - 156),
@@ -1522,6 +1545,9 @@ export class Battle {
     const technique = hit.source === 'skill' || hit.source === 'summon';
     const output = technique ? TECHNIQUE_DAMAGE_SCALE * (1 + this.upgradeRank('output') * 0.12) : 1;
     const rate = hit.rupture === true ? 1 : (this.state.frame < this.buffUntil ? 1.3 : 1) * (1 + recoveryBonus) * output;
+    if (boss && this.state.config.mode === 'duel' && this.tryBossEvade(target, amount, rate, push, hit)) {
+      return;
+    }
     const damage = amount === 0 ? 0 : Math.max(1, Math.round(amount * rate));
     target.hp = Math.max(0, target.hp - damage);
     const interrupt = !boss || hit.penetrate === true || stun >= 100 || (target.pose === 'recover' && recoveryBonus === 0);
@@ -1530,6 +1556,8 @@ export class Battle {
       target.move = null;
       target.pose = 'hurt';
       target.timer = 0;
+      target.dashTimer = 0;
+      delete target.guard;
       delete target.attackProgress;
       target.delay = Math.max(target.delay, 7);
     }
@@ -1580,11 +1608,117 @@ export class Battle {
       );
       if (target.hp === 0) this.recordEndlessDefeat(target, boss, hit.rupture === true);
     }
+    this.maybeTriggerBossPhase2(target, boss);
+  }
+
+  private tryBossEvade(target: EnemyUnit, amount: number, rate: number, push: number, hit: HitDetails): boolean {
+    const { player, cameraX } = this.state;
+    const bossColor = CURSES[target.kind].color;
+    const targetBox = enemyBox(target);
+    const applyGuard = () => {
+      const chip = amount === 0 ? 0 : Math.max(1, Math.round(amount * rate * 0.22));
+      target.hp = Math.max(0, target.hp - chip);
+      if (push !== 0) {
+        target.kbVx = clamp(push * 0.12, -16, 16) * (1 - KB_FRICTION);
+      }
+      if (chip > 0) {
+        this.registerHit({
+          power: 'light',
+          source: hit.source,
+          direction: hit.direction,
+          ...(hit.skillId === undefined ? {} : { skillId: hit.skillId }),
+          x: target.x,
+          y: targetBox.y + targetBox.h * 0.42,
+          outgoing: true,
+          amount: chip,
+          targetId: target.id,
+          targetKind: target.kind,
+        });
+      }
+      this.effect(
+        {
+          ...around(target.x + target.facing * 18, targetBox.y + targetBox.h * 0.48, 38, 92),
+          kind: 'guard',
+          color: bossColor,
+          facing: target.facing,
+          progress: 0,
+          label: '格挡',
+          ...(chip > 0 ? { amount: chip } : {}),
+        },
+        18,
+      );
+      this.cues.push({ kind: 'guard' });
+      if (target.hp === 0) this.recordEndlessDefeat(target, true, hit.rupture === true);
+      this.maybeTriggerBossPhase2(target, true);
+    };
+
+    // Already actively guarding: mitigate incoming hit cleanly without stagger.
+    if ((target.guard ?? 0) > 0) {
+      applyGuard();
+      return true;
+    }
+
+    const canEvade =
+      (hit.source === 'skill' || hit.source === 'summon') &&
+      hit.periodic !== true &&
+      target.hp > 0 &&
+      target.evadeCooldown === 0 &&
+      target.pose !== 'recover' &&
+      target.stun === 0 &&
+      target.knockdown === undefined &&
+      target.launch === null;
+    if (!canEvade) return false;
+
+    const isUlt =
+      hit.ultimate === true ||
+      hit.skillId === 'gojo-domain' ||
+      hit.skillId === 'yuta-domain' ||
+      hit.skillId === 'megumi-domain' ||
+      hit.skillId === 'megumi-combination' ||
+      hit.skillId === 'geto-uzumaki';
+    const chance = isUlt ? 0.22 : target.phase === 2 ? 0.44 : 0.34;
+    if (Math.random() >= chance) return false;
+
+    target.evadeCooldown = target.phase === 2 ? 85 : 115;
+    target.move = null;
+    target.dashTimer = 0;
+    delete target.attackProgress;
+    target.pose = 'move';
+    target.timer = 0;
+    target.delay = Math.min(target.delay, 10);
+
+    const blinkChance = target.kind === 'sukuna' || target.kind === 'mahito' ? 0.65 : target.kind === 'kenjaku' ? 0.55 : 0.38;
+    if (!isUlt && Math.random() < blinkChance) {
+      const oldX = target.x;
+      const minX = Math.max(LEFT + 54, cameraX + 48);
+      const maxX = Math.min(GATE - 110, cameraX + VIEW - 48);
+      const behind = player.x - player.facing * 150;
+      const rawDest = behind >= minX && behind <= maxX ? behind : player.x + player.facing * 175;
+      const blinkX = clamp(rawDest, minX, maxX);
+      target.x = blinkX;
+      target.facing = facingOf(player.x - target.x);
+      target.blinkFrom = { x: oldX, age: 0 };
+      target.dashFrames = 14;
+      this.effect({ ...around(oldX, FLOOR - 90, 46, 108), kind: 'burst', color: bossColor, facing: target.facing, progress: 0, label: '瞬移' }, 18);
+      this.effect({ ...around(blinkX, FLOOR - 90, 42, 98), kind: 'burst', color: bossColor, facing: target.facing, progress: 0 }, 15);
+      this.cues.push({ kind: 'bossDodge' });
+      return true;
+    }
+
+    target.guard = 26;
+    target.facing = facingOf(player.x - target.x);
+    applyGuard();
+    return true;
+  }
+
+  private maybeTriggerBossPhase2(target: EnemyUnit, boss: boolean): void {
     if (target.hp > 0 && boss && target.phase === 1 && target.hp <= target.maxHp * BOSS_SECOND_PHASE_HP) {
       this.cues.push({ kind: 'bossPhase' });
       target.phase = 2;
       target.stun = 0;
       target.move = null;
+      target.dashTimer = 0;
+      delete target.guard;
       target.delay = BOSS_SECOND_PHASE_DELAY;
       target.sequence = 0;
       target.pose = 'recover';
@@ -1604,7 +1738,7 @@ export class Battle {
   }
 
   private registerHit(hit: Omit<BattleHit, 'sequence' | 'frame'>): void {
-    this.hits.push({ ...hit, sequence: ++this.hitSequence, frame: this.state.frame });
+    this.hits.push({ ...hit, heroId: this.state.config.heroId, sequence: ++this.hitSequence, frame: this.state.frame });
   }
 
   private isBoss(unit: Enemy): boolean {
@@ -1617,12 +1751,10 @@ export class Battle {
   }
 
   private skillCooldown(skill: Skill): number {
-    if (this.state.config.mode === 'duel') return Math.max(24, Math.round(skill.cooldown * 0.45));
     return endlessSkillCooldown(skill.cooldown, this.upgradeRank('refinement'));
   }
 
   private skillCost(skill: Skill): number {
-    if (this.state.config.mode === 'duel') return Math.max(4, Math.round(skill.cost * 0.75));
     return endlessSkillCost(skill.cost, this.upgradeRank('efficiency'));
   }
 
@@ -1818,7 +1950,7 @@ export class Battle {
     const stats = CURSES[kind];
     const rank = ['school', 'kyoto', 'shibuya', 'culling', 'shrine'].indexOf(this.state.config.stageId);
     const duelBoss = this.state.config.mode === 'duel' && kind === (this.state.config.duelBoss ?? this.stage.boss);
-    const scale = duelBoss ? 1.25 : this.state.endless === undefined ? (kind === this.stage.boss ? 1 : 1 + rank * 0.15) : this.endlessHealthScale;
+    const scale = duelBoss ? DUEL_BOSS_HP_SCALE : this.state.endless === undefined ? (kind === this.stage.boss ? 1 : 1 + rank * 0.15) : this.endlessHealthScale;
     const health = Math.round(stats.hp * scale);
     this.units.push({
       id: this.nextId++,
@@ -1839,6 +1971,10 @@ export class Battle {
       move: null,
       launch: null,
       kbVx: 0,
+      evadeCooldown: 0,
+      dashCooldown: 45,
+      dashTimer: 0,
+      dashVx: 0,
     });
   }
 
@@ -1885,10 +2021,24 @@ export class Battle {
   }
 
   private tickEnemy(unit: EnemyUnit, hazards: Hazard[]): void {
-    const { player } = this.state;
+    const { player, cameraX } = this.state;
     unit.timer++;
     const priorVelocity = unit.vx;
     unit.vx = 0;
+    if (unit.evadeCooldown > 0) unit.evadeCooldown--;
+    if (unit.dashCooldown > 0) unit.dashCooldown--;
+    if (unit.guard !== undefined) {
+      if (unit.guard <= 1) delete unit.guard;
+      else unit.guard--;
+    }
+    if (unit.dashFrames !== undefined) {
+      if (unit.dashFrames <= 1) delete unit.dashFrames;
+      else unit.dashFrames--;
+    }
+    if (unit.blinkFrom !== undefined) {
+      unit.blinkFrom.age++;
+      if (unit.blinkFrom.age >= 14) delete unit.blinkFrom;
+    }
     this.tickWindDamage(unit);
     if (unit.hp <= 0) return;
     if (unit.knockdown !== undefined && unit.knockdownPath !== undefined) {
@@ -1933,6 +2083,26 @@ export class Battle {
       unit.stun--;
       return;
     }
+    if ((unit.guard ?? 0) > 0) {
+      unit.pose = 'move';
+      delete unit.attackProgress;
+      return;
+    }
+    if (unit.dashTimer > 0) {
+      const previous = unit.x;
+      unit.x = clamp(previous + unit.dashVx, LEFT, GATE - 95);
+      unit.vx = unit.x - previous;
+      unit.facing = facingOf(player.x - unit.x);
+      unit.pose = 'move';
+      delete unit.attackProgress;
+      unit.dashFrames = Math.max(unit.dashFrames ?? 0, 2);
+      unit.dashTimer--;
+      if (Math.abs(player.x - unit.x) <= 92) {
+        unit.dashTimer = 0;
+        unit.delay = Math.min(unit.delay, 4);
+      }
+      return;
+    }
     if (unit.move !== null) {
       this.tickStrike(unit, unit.move, hazards);
       return;
@@ -1941,7 +2111,6 @@ export class Battle {
     const dx = player.x - unit.x;
     const range = stats.reach;
     const boss = this.isBoss(unit);
-    const { cameraX } = this.state;
     const visible = unit.x >= cameraX + 16 && unit.x <= cameraX + VIEW - 16;
     const opening = boss && unit.sequence === 0;
     const castReach = opening && visible && isBossTechniqueSource(unit.kind) ? Math.max(range, bossOpeningReach[unit.kind]) : range;
@@ -1949,6 +2118,42 @@ export class Battle {
     unit.pose = 'move';
     delete unit.attackProgress;
     if (unit.delay > 0) unit.delay--;
+    // Boss gap-close dash or flash-step when far away instead of slowly walking across the arena.
+    if (boss && unit.dashCooldown === 0 && Math.abs(dx) > 155) {
+      const duelMode = this.state.config.mode === 'duel';
+      unit.dashCooldown = duelMode ? (unit.phase === 2 ? 72 : 100) : 135;
+      const canFlashStep =
+        (duelMode || unit.phase === 2) &&
+        Math.abs(dx) > 330 &&
+        (unit.kind === 'sukuna' || unit.kind === 'mahito' || unit.kind === 'kenjaku') &&
+        Math.random() < 0.35;
+      if (canFlashStep) {
+        const oldX = unit.x;
+        const minX = Math.max(LEFT + 54, cameraX + 48);
+        const maxX = Math.min(GATE - 110, cameraX + VIEW - 48);
+        const dest = clamp(player.x - facingOf(dx) * 125, minX, maxX);
+        unit.x = dest;
+        unit.facing = facingOf(player.x - unit.x);
+        unit.blinkFrom = { x: oldX, age: 0 };
+        unit.dashFrames = 14;
+        unit.delay = Math.min(unit.delay, 6);
+        const bossColor = stats.color;
+        this.effect({ ...around(oldX, FLOOR - 90, 40, 96), kind: 'burst', color: bossColor, facing: unit.facing, progress: 0 }, 14);
+        this.effect({ ...around(dest, FLOOR - 90, 42, 98), kind: 'burst', color: bossColor, facing: unit.facing, progress: 0 }, 15);
+        this.cues.push({ kind: 'bossDodge' });
+        return;
+      }
+      const dashSpeed = unit.kind === 'sukuna' || unit.kind === 'mahito' ? 16.5 : unit.kind === 'kenjaku' || unit.kind === 'calamity' ? 14 : 12.5;
+      unit.dashVx = facingOf(dx) * dashSpeed;
+      unit.dashTimer = Math.min(15, Math.max(8, Math.round((Math.abs(dx) - 80) / dashSpeed)));
+      unit.dashFrames = unit.dashTimer + 4;
+      const previous = unit.x;
+      unit.x = clamp(previous + unit.dashVx, LEFT, GATE - 95);
+      unit.vx = unit.x - previous;
+      unit.dashTimer--;
+      this.cues.push({ kind: 'bossDodge' });
+      return;
+    }
     if (Math.abs(dx) <= castReach && unit.delay === 0) {
       this.beginStrike(unit);
       return;
@@ -1962,6 +2167,8 @@ export class Battle {
 
   private knockDown(unit: EnemyUnit, direction: Facing, duration: number, speed: number): void {
     unit.move = null;
+    unit.dashTimer = 0;
+    delete unit.guard;
     unit.pose = 'hurt';
     unit.timer = 0;
     delete unit.attackProgress;
@@ -2110,11 +2317,20 @@ export class Battle {
     const stats = CURSES[unit.kind];
     const { player } = this.state;
     if (isBossTechniqueSource(unit.kind)) {
-      const plan = bossStrikePlan(unit.kind, unit.phase, serial, unit.x, unit.facing, player.x, {
-        floor: FLOOR,
-        left: LEFT,
-        right: GATE - 55,
-      });
+      const plan = bossStrikePlan(
+        unit.kind,
+        unit.phase,
+        serial,
+        unit.x,
+        unit.facing,
+        player.x,
+        {
+          floor: FLOOR,
+          left: LEFT,
+          right: GATE - 55,
+        },
+        { duel: this.state.config.mode === 'duel' },
+      );
       const zones = plan.zones.map(({ area, kind, color, offset, length, visualOnly }) => {
         const zone = this.zone(area, kind, color, offset, length, unit, plan.technique);
         zone.didHit = visualOnly === true;

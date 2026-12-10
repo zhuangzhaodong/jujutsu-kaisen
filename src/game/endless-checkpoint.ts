@@ -2,7 +2,8 @@ import { HEROES } from './data';
 import { UPGRADES } from './endless';
 import { HERO_IDS, STAGE_IDS, type Facing, type HeroId, type RunConfig, type StageId, type UpgradeId } from './types';
 
-const storageKey = 'jujutsu-endless-checkpoint-v1';
+const legacyStorageKey = 'jujutsu-endless-checkpoint-v1';
+const storageKey = 'jujutsu-endless-checkpoints-v2';
 const UPGRADE_IDS = Object.keys(UPGRADES) as UpgradeId[];
 
 export interface EndlessCheckpoint {
@@ -23,6 +24,8 @@ export interface EndlessCheckpoint {
   x: number;
   facing: Facing;
 }
+
+export type EndlessCheckpointsByHero = Partial<Record<HeroId, EndlessCheckpoint>>;
 
 type ResumedRun = RunConfig & { mode: 'endless' };
 
@@ -46,13 +49,7 @@ function counter(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): value 
   return inRange(value, min, max) && Number.isSafeInteger(value);
 }
 
-export function parseEndlessCheckpoint(raw: string | null): EndlessCheckpoint | null {
-  let stored: unknown;
-  try {
-    stored = raw === null ? null : JSON.parse(raw);
-  } catch {
-    return null;
-  }
+function parseCheckpointRecord(stored: unknown): EndlessCheckpoint | null {
   const item = record(stored);
   if (item === undefined || item['version'] !== 1) return null;
   const heroId = HERO_IDS.find((id) => id === item['heroId']);
@@ -112,28 +109,92 @@ export function parseEndlessCheckpoint(raw: string | null): EndlessCheckpoint | 
   return { version: 1, heroId, stageId, loadout, randomState, wave, choices, upgrades, kills, score, frame, hp, energy, cooldowns, x, facing };
 }
 
-export function readEndlessCheckpoint(): EndlessCheckpoint | null {
+export function parseEndlessCheckpoint(raw: string | null): EndlessCheckpoint | null {
   try {
-    return parseEndlessCheckpoint(window.localStorage.getItem(storageKey));
+    return parseCheckpointRecord(raw === null ? null : JSON.parse(raw));
   } catch {
     return null;
   }
 }
 
-/** A stale tab must not overwrite a newer wave or recreate a cleared save. */
-export function writeEndlessCheckpoint(previous: EndlessCheckpoint | null, next: EndlessCheckpoint | null): boolean {
+export function parseEndlessCheckpointsMap(rawV2: string | null, rawLegacy: string | null): EndlessCheckpointsByHero {
+  const byHero: EndlessCheckpointsByHero = {};
+  if (rawV2 !== null) {
+    try {
+      const parsed: unknown = JSON.parse(rawV2);
+      const root = record(parsed);
+      const map = root?.['version'] === 2 ? record(root['byHero']) : undefined;
+      if (map !== undefined) {
+        for (const id of HERO_IDS) {
+          const entry = parseCheckpointRecord(map[id]);
+          if (entry !== null && entry.heroId === id) byHero[id] = entry;
+        }
+      }
+    } catch {
+      // Ignore corrupt v2 blob and still check legacy save below.
+    }
+  }
+  const legacy = parseEndlessCheckpoint(rawLegacy);
+  if (legacy !== null && byHero[legacy.heroId] === undefined) {
+    byHero[legacy.heroId] = legacy;
+  }
+  return byHero;
+}
+
+export function readAllEndlessCheckpoints(): EndlessCheckpointsByHero {
+  try {
+    return parseEndlessCheckpointsMap(window.localStorage.getItem(storageKey), window.localStorage.getItem(legacyStorageKey));
+  } catch {
+    return {};
+  }
+}
+
+export function readEndlessCheckpoint(heroId?: HeroId): EndlessCheckpoint | null {
+  const all = readAllEndlessCheckpoints();
+  if (heroId !== undefined) return all[heroId] ?? null;
+  for (const id of HERO_IDS) {
+    const entry = all[id];
+    if (entry !== undefined) return entry;
+  }
+  return null;
+}
+
+/** Per-hero endless checkpoint writer preserving other heroes' saves and migrating legacy v1 cleanly. */
+export function writeHeroEndlessCheckpoint(heroId: HeroId, previous: EndlessCheckpoint | null, next: EndlessCheckpoint | null): boolean {
   try {
     const storage = window.localStorage;
-    const raw = storage.getItem(storageKey);
-    if (raw !== null && raw !== JSON.stringify(previous)) {
-      const current = parseEndlessCheckpoint(raw);
-      const expected = parseEndlessCheckpoint(previous === null ? null : JSON.stringify(previous));
-      if (JSON.stringify(current) !== JSON.stringify(expected)) return false;
-    } else if (raw === null && previous !== null) return false;
-    if (next === null) storage.removeItem(storageKey);
-    else storage.setItem(storageKey, JSON.stringify(next));
+    const rawV2 = storage.getItem(storageKey);
+    const rawLegacy = storage.getItem(legacyStorageKey);
+    const all = parseEndlessCheckpointsMap(rawV2, rawLegacy);
+    const current = all[heroId] ?? null;
+    const expected = previous === null ? null : parseEndlessCheckpoint(JSON.stringify(previous));
+    if (JSON.stringify(current) !== JSON.stringify(expected)) return false;
+
+    const updated: EndlessCheckpointsByHero = {};
+    for (const id of HERO_IDS) {
+      if (id === heroId) {
+        if (next !== null) updated[id] = next;
+      } else {
+        const preserved = all[id];
+        if (preserved !== undefined) updated[id] = preserved;
+      }
+    }
+
+    if (Object.keys(updated).length === 0) {
+      storage.removeItem(storageKey);
+    } else {
+      storage.setItem(storageKey, JSON.stringify({ version: 2, byHero: updated }));
+    }
+    if (rawLegacy !== null) storage.removeItem(legacyStorageKey);
     return true;
   } catch {
     return false;
   }
+}
+
+/** A stale tab must not overwrite a newer wave or recreate a cleared save. */
+export function writeEndlessCheckpoint(previous: EndlessCheckpoint | null, next: EndlessCheckpoint | null): boolean {
+  const heroId = next?.heroId ?? previous?.heroId;
+  if (heroId === undefined) return false;
+  return writeHeroEndlessCheckpoint(heroId, previous, next);
 }

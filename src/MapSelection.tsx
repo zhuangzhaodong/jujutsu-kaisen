@@ -1,4 +1,4 @@
-import { ArrowRight, Check, LockKeyhole, Shield, Swords } from 'lucide-react';
+import { ArrowRight, Check, ChevronRight, LockKeyhole, Shield, Swords } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import calamityPortrait from '@/assets/bosses/calamity.webp';
 import hanamiPortrait from '@/assets/bosses/hanami.webp';
@@ -7,7 +7,8 @@ import mahitoPortrait from '@/assets/bosses/mahito.webp';
 import sukunaPortrait from '@/assets/bosses/sukuna.webp';
 import { STAGES } from '@/game/data';
 import { STAGE_BACKDROPS } from '@/game/stage-art';
-import { STAGE_IDS, type BossId, type StageId } from '@/game/types';
+import { STAGE_IDS, type BossId, type HeroInfo, type StageId } from '@/game/types';
+import { HERO_PORTRAITS } from './portraits';
 
 const bossPortraits: Record<BossId, string> = {
   calamity: calamityPortrait,
@@ -18,13 +19,15 @@ const bossPortraits: Record<BossId, string> = {
 };
 
 interface MapSelectionProps {
+  hero: HeroInfo;
   current: StageId;
   cleared: readonly StageId[];
+  onSwitchHero: () => void;
   onSelect: (id: StageId) => void;
   onPlay: (id: StageId) => void;
 }
 
-export function MapSelection({ current, cleared, onSelect, onPlay }: MapSelectionProps) {
+export function MapSelection({ hero, current, cleared, onSwitchHero, onSelect, onPlay }: MapSelectionProps) {
   const map = STAGES[current];
   const index = STAGE_IDS.indexOf(current);
   const locked = index > cleared.length;
@@ -33,7 +36,22 @@ export function MapSelection({ current, cleared, onSelect, onPlay }: MapSelectio
   return (
     <div className="map-layout">
       <section className="map-selection">
-        <h1 className="menu-section-title">事件路线</h1>
+        <div className="map-header-row">
+          <h1 className="menu-section-title">剧情模式</h1>
+          <button
+            type="button"
+            className="map-hero-chip"
+            data-testid="map-switch-hero"
+            style={{ '--hero-color': hero.color } as CSSProperties}
+            onClick={onSwitchHero}
+          >
+            <img src={HERO_PORTRAITS[hero.id]} alt="" />
+            <span>
+              {hero.name} · {cleared.length}/{STAGE_IDS.length}
+            </span>
+            <ChevronRight size={13} aria-hidden="true" />
+          </button>
+        </div>
         <div className="map-list">
           {STAGE_IDS.map((id, position) => {
             const item = STAGES[id];

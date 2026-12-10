@@ -4,26 +4,32 @@ export const BOSS_TECHNIQUE = {
   calamityMelee: 100,
   calamityRush: 101,
   calamityBlast: 102,
+  calamityMelee2: 103,
   hanamiMelee: 200,
   hanamiRoots: 201,
   hanamiFlower: 202,
+  hanamiMelee2: 203,
   mahitoMelee: 300,
   mahitoMorph: 301,
   mahitoDouble: 302,
   mahitoDomain: 303,
+  mahitoMelee2: 304,
   kenjakuMelee: 400,
   kenjakuGravity: 401,
   kenjakuSpirits: 402,
+  kenjakuMelee2: 403,
   sukunaMelee: 500,
   sukunaDismantle: 501,
   sukunaCleave: 502,
   sukunaFire: 503,
   sukunaDomain: 504,
+  sukunaMeleeCombo: 505,
 } as const;
 
 export type BossTechnique = (typeof BOSS_TECHNIQUE)[keyof typeof BOSS_TECHNIQUE];
 export const BOSS_SECOND_PHASE_HP = 0.67;
 export const BOSS_SECOND_PHASE_DELAY = 12;
+export const DUEL_BOSS_HP_SCALE = 2.2;
 
 export const bossSignatureNames: Partial<Record<number, string>> = {
   [BOSS_TECHNIQUE.calamityBlast]: '咒力冲击',
@@ -74,26 +80,26 @@ interface BossArena {
 
 const movesByPhase: Record<BossId, readonly [readonly BossTechnique[], readonly BossTechnique[]]> = {
   calamity: [
-    [BOSS_TECHNIQUE.calamityMelee, BOSS_TECHNIQUE.calamityRush, BOSS_TECHNIQUE.calamityMelee, BOSS_TECHNIQUE.calamityBlast],
-    [BOSS_TECHNIQUE.calamityBlast, BOSS_TECHNIQUE.calamityMelee, BOSS_TECHNIQUE.calamityRush, BOSS_TECHNIQUE.calamityMelee],
+    [BOSS_TECHNIQUE.calamityMelee, BOSS_TECHNIQUE.calamityRush, BOSS_TECHNIQUE.calamityMelee2, BOSS_TECHNIQUE.calamityBlast],
+    [BOSS_TECHNIQUE.calamityBlast, BOSS_TECHNIQUE.calamityMelee2, BOSS_TECHNIQUE.calamityRush, BOSS_TECHNIQUE.calamityMelee],
   ],
   hanami: [
-    [BOSS_TECHNIQUE.hanamiMelee, BOSS_TECHNIQUE.hanamiRoots, BOSS_TECHNIQUE.hanamiMelee, BOSS_TECHNIQUE.hanamiFlower],
-    [BOSS_TECHNIQUE.hanamiFlower, BOSS_TECHNIQUE.hanamiMelee, BOSS_TECHNIQUE.hanamiRoots, BOSS_TECHNIQUE.hanamiMelee],
+    [BOSS_TECHNIQUE.hanamiMelee, BOSS_TECHNIQUE.hanamiRoots, BOSS_TECHNIQUE.hanamiMelee2, BOSS_TECHNIQUE.hanamiFlower],
+    [BOSS_TECHNIQUE.hanamiFlower, BOSS_TECHNIQUE.hanamiMelee2, BOSS_TECHNIQUE.hanamiRoots, BOSS_TECHNIQUE.hanamiMelee],
   ],
   mahito: [
-    [BOSS_TECHNIQUE.mahitoMelee, BOSS_TECHNIQUE.mahitoMorph, BOSS_TECHNIQUE.mahitoMelee, BOSS_TECHNIQUE.mahitoDouble, BOSS_TECHNIQUE.mahitoDomain],
-    [BOSS_TECHNIQUE.mahitoDomain, BOSS_TECHNIQUE.mahitoMelee, BOSS_TECHNIQUE.mahitoMorph, BOSS_TECHNIQUE.mahitoDouble],
+    [BOSS_TECHNIQUE.mahitoMelee, BOSS_TECHNIQUE.mahitoMorph, BOSS_TECHNIQUE.mahitoMelee2, BOSS_TECHNIQUE.mahitoDouble, BOSS_TECHNIQUE.mahitoDomain],
+    [BOSS_TECHNIQUE.mahitoDomain, BOSS_TECHNIQUE.mahitoMelee2, BOSS_TECHNIQUE.mahitoMorph, BOSS_TECHNIQUE.mahitoDouble],
   ],
   kenjaku: [
-    [BOSS_TECHNIQUE.kenjakuMelee, BOSS_TECHNIQUE.kenjakuGravity, BOSS_TECHNIQUE.kenjakuMelee, BOSS_TECHNIQUE.kenjakuSpirits],
-    [BOSS_TECHNIQUE.kenjakuGravity, BOSS_TECHNIQUE.kenjakuMelee, BOSS_TECHNIQUE.kenjakuSpirits, BOSS_TECHNIQUE.kenjakuGravity],
+    [BOSS_TECHNIQUE.kenjakuMelee, BOSS_TECHNIQUE.kenjakuGravity, BOSS_TECHNIQUE.kenjakuMelee2, BOSS_TECHNIQUE.kenjakuSpirits],
+    [BOSS_TECHNIQUE.kenjakuGravity, BOSS_TECHNIQUE.kenjakuMelee2, BOSS_TECHNIQUE.kenjakuSpirits, BOSS_TECHNIQUE.kenjakuMelee],
   ],
   sukuna: [
-    [BOSS_TECHNIQUE.sukunaDismantle, BOSS_TECHNIQUE.sukunaMelee, BOSS_TECHNIQUE.sukunaCleave, BOSS_TECHNIQUE.sukunaMelee, BOSS_TECHNIQUE.sukunaFire],
+    [BOSS_TECHNIQUE.sukunaDismantle, BOSS_TECHNIQUE.sukunaMelee, BOSS_TECHNIQUE.sukunaCleave, BOSS_TECHNIQUE.sukunaMeleeCombo, BOSS_TECHNIQUE.sukunaFire],
     [
       BOSS_TECHNIQUE.sukunaDomain,
-      BOSS_TECHNIQUE.sukunaMelee,
+      BOSS_TECHNIQUE.sukunaMeleeCombo,
       BOSS_TECHNIQUE.sukunaDismantle,
       BOSS_TECHNIQUE.sukunaCleave,
       BOSS_TECHNIQUE.sukunaMelee,
@@ -102,12 +108,12 @@ const movesByPhase: Record<BossId, readonly [readonly BossTechnique[], readonly 
   ],
 };
 
-const meleeByBoss: Record<BossId, BossTechnique> = {
-  calamity: BOSS_TECHNIQUE.calamityMelee,
-  hanami: BOSS_TECHNIQUE.hanamiMelee,
-  mahito: BOSS_TECHNIQUE.mahitoMelee,
-  kenjaku: BOSS_TECHNIQUE.kenjakuMelee,
-  sukuna: BOSS_TECHNIQUE.sukunaMelee,
+const meleeCombosByBoss: Record<BossId, readonly [BossTechnique, BossTechnique]> = {
+  calamity: [BOSS_TECHNIQUE.calamityMelee, BOSS_TECHNIQUE.calamityMelee2],
+  hanami: [BOSS_TECHNIQUE.hanamiMelee, BOSS_TECHNIQUE.hanamiMelee2],
+  mahito: [BOSS_TECHNIQUE.mahitoMelee, BOSS_TECHNIQUE.mahitoMelee2],
+  kenjaku: [BOSS_TECHNIQUE.kenjakuMelee, BOSS_TECHNIQUE.kenjakuMelee2],
+  sukuna: [BOSS_TECHNIQUE.sukunaMelee, BOSS_TECHNIQUE.sukunaMeleeCombo],
 };
 
 const hues = {
@@ -133,14 +139,24 @@ export function isBossTechniqueSource(kind: EnemyKind): kind is BossId {
   return Object.hasOwn(movesByPhase, kind);
 }
 
-export function bossStrikePlan(kind: BossId, phase: 1 | 2, serial: number, origin: number, facing: Facing, playerX: number, arena: BossArena): BossStrikePlan {
+export function bossStrikePlan(
+  kind: BossId,
+  phase: 1 | 2,
+  serial: number,
+  origin: number,
+  facing: Facing,
+  playerX: number,
+  arena: BossArena,
+  options?: { duel?: boolean },
+): BossStrikePlan {
   const { floor, left, right } = arena;
   const phaseTwo = phase === 2;
   const sequence = movesByPhase[kind][phase - 1] ?? movesByPhase[kind][0];
   let technique = sequence[serial % sequence.length] ?? BOSS_TECHNIQUE.calamityRush;
-  // When right in melee range on non-opening turns, bosses smoothly weave in basic melee strikes if far skills aren't queued.
-  if (serial > 0 && Math.abs(playerX - origin) <= 108 && serial % 3 === 1) {
-    technique = meleeByBoss[kind];
+  // In close-range melee distance, trade alternating close-quarters basic attacks frequently.
+  if (serial > 0 && Math.abs(playerX - origin) <= 155 && (options?.duel === true ? serial % 2 === 1 : serial % 3 === 1)) {
+    const comboPair = meleeCombosByBoss[kind];
+    technique = Math.floor(serial / 2) % 2 === 0 ? comboPair[0] : comboPair[1];
   }
   const aim = clipX(playerX, left + 45, right - 45);
   const attack = (warning: number, active: number, recovery: number, zones: BossZone[]): BossStrikePlan => ({
@@ -165,18 +181,58 @@ export function bossStrikePlan(kind: BossId, phase: 1 | 2, serial: number, origi
   switch (technique) {
     case BOSS_TECHNIQUE.calamityMelee:
       return { ...attack(21, 10, 22, [lane(-8, 128, 86, 0, 10, hues.calamity, 'slash')]), trail: 3.4, damageScale: 0.68, isMelee: true };
+    case BOSS_TECHNIQUE.calamityMelee2:
+      return {
+        ...attack(19, 15, 20, [lane(-6, 138, 92, 0, 6, hues.calamity, 'slash'), lane(6, 162, 104, 8, 7, hues.calamity, 'slash')]),
+        trail: 5.2,
+        damageScale: 0.56,
+        isMelee: true,
+      };
     case BOSS_TECHNIQUE.hanamiMelee:
       return { ...attack(23, 11, 24, [lane(-10, 138, 96, 0, 11, hues.roots, 'slash')]), trail: 2.8, damageScale: 0.72, isMelee: true };
+    case BOSS_TECHNIQUE.hanamiMelee2:
+      return {
+        ...attack(22, 16, 22, [lane(-6, 146, 102, 0, 7, hues.roots, 'slash'), lane(4, 168, 112, 9, 7, hues.flower, 'slash')]),
+        trail: 4.4,
+        damageScale: 0.6,
+        isMelee: true,
+      };
     case BOSS_TECHNIQUE.mahitoMelee:
       return { ...attack(19, 12, 20, [lane(-8, 136, 94, 0, 12, hues.morph, 'slash')]), trail: 4.5, damageScale: 0.66, isMelee: true };
+    case BOSS_TECHNIQUE.mahitoMelee2:
+      return {
+        ...attack(17, 17, 19, [lane(-4, 146, 96, 0, 7, hues.morph, 'slash'), lane(8, 172, 110, 8, 9, hues.closed, 'slash')]),
+        trail: 5.8,
+        damageScale: 0.55,
+        isMelee: true,
+      };
     case BOSS_TECHNIQUE.kenjakuMelee:
       return { ...attack(20, 10, 21, [lane(-8, 126, 92, 0, 10, hues.gravity, 'slash')]), trail: 3.6, damageScale: 0.68, isMelee: true };
+    case BOSS_TECHNIQUE.kenjakuMelee2:
+      return {
+        ...attack(18, 15, 20, [lane(-6, 136, 98, 0, 6, hues.gravity, 'slash'), lane(6, 158, 108, 8, 7, hues.spirits, 'slash')]),
+        trail: 4.9,
+        damageScale: 0.56,
+        isMelee: true,
+      };
     case BOSS_TECHNIQUE.sukunaMelee:
       // 宿傩普攻：快速二段体术横劈 + 反手斩击（低前摇、快节奏对拼！）
       return {
         ...attack(17, 17, 18, [lane(-6, 132, 102, 0, 7, hues.dismantle, 'slash'), lane(0, 152, 114, 9, 8, hues.cleave, 'slash')]),
         trail: 4.6,
         damageScale: 0.62,
+        isMelee: true,
+      };
+    case BOSS_TECHNIQUE.sukunaMeleeCombo:
+      // 宿傩突进近战三连：突步压肘 → 反身斜撩 → 重劈斩落
+      return {
+        ...attack(16, 22, 19, [
+          lane(-6, 136, 96, 0, 6, hues.dismantle, 'slash'),
+          lane(6, 158, 108, 7, 6, hues.cleave, 'slash'),
+          lane(14, 178, 124, 14, 8, hues.shrine, 'slash'),
+        ]),
+        trail: 6.2,
+        damageScale: 0.5,
         isMelee: true,
       };
     case BOSS_TECHNIQUE.calamityRush:

@@ -136,6 +136,9 @@ export interface Enemy extends Body {
   timer: number;
   attackProgress?: number;
   knockdown?: EnemyKnockdown;
+  guard?: number;
+  dashFrames?: number;
+  blinkFrom?: { x: number; age: number };
 }
 export interface Hazard extends Box {
   id: number;
@@ -153,6 +156,7 @@ export interface BattleHit {
   frame: number;
   power: 'light' | 'medium' | 'heavy';
   source: 'normal' | 'skill' | 'summon' | 'enemy';
+  heroId?: HeroId;
   x: number;
   y: number;
   direction: Facing;
@@ -182,7 +186,7 @@ export type BattleSoundEvent =
   | { kind: 'voice'; pose: Pose }
   | { kind: 'technique'; cue: TechniqueSoundCue }
   | { kind: 'enemyWarning' | 'enemyRelease'; enemy: EnemyKind; enemyId: number; technique: number | undefined; warningFrames: number }
-  | { kind: 'guard' | 'landing' | 'reward' | 'gate' | 'bossPhase' };
+  | { kind: 'guard' | 'bossDodge' | 'landing' | 'reward' | 'gate' | 'bossPhase' };
 export interface DomainSlash {
   fromX: number;
   fromY: number;
