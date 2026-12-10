@@ -36,6 +36,7 @@ import {
   type RunConfig,
   type Skill,
   type SkillAction,
+  type SummonAttackStyle,
   type SummonKind,
   type SummonMotion,
   type UpgradeId,
@@ -154,6 +155,7 @@ type Companion = {
   interval: number;
   skillId: Skill['id'];
   moving: boolean;
+  attackStyle: SummonAttackStyle;
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -191,8 +193,9 @@ function enemyBox(enemy: Enemy): Box {
 }
 
 const summonMotion: Record<SummonKind, { life: number; interval: number }> = {
-  dogs: { life: 132, interval: 26 },
-  nue: { life: 104, interval: 26 },
+  dogs: { life: 138, interval: 26 },
+  'dogs-white': { life: 138, interval: 20 },
+  nue: { life: 112, interval: 25 },
   serpent: { life: 52, interval: 52 },
   toad: { life: 75, interval: 34 },
   elephant: { life: 84, interval: 28 },
@@ -202,15 +205,21 @@ const summonMotion: Record<SummonKind, { life: number; interval: number }> = {
   rika: { life: 164, interval: 26 },
 };
 
+function nextAttackStyle(prev: SummonAttackStyle, seed: number): SummonAttackStyle {
+  const roll = Math.abs(Math.floor(Math.sin(seed * 91.37 + Math.random() * 100) * 1000)) % 2;
+  const options: readonly SummonAttackStyle[] = prev === 0 ? [1, 2] : prev === 1 ? [0, 2] : [0, 1];
+  return options[roll] ?? 0;
+}
+
 function companionMotion(ally: Companion): SummonMotion {
   // publishEffects observes the companion after the simulation advances its age.
   const age = Math.max(0, ally.age - 1);
   const intervalFrame = age % ally.interval;
   if (age >= ally.interval) {
-    if (intervalFrame < 6) return 'strike';
-    if (intervalFrame < 9) return 'recover';
+    if (intervalFrame < 7) return 'strike';
+    if (intervalFrame < 10) return 'recover';
   }
-  if (intervalFrame >= ally.interval - 5) return 'warn';
+  if (intervalFrame >= ally.interval - 6) return 'warn';
   return ally.moving || ally.kind === 'nue' ? 'walk' : 'idle';
 }
 
@@ -879,12 +888,16 @@ export class Battle {
         this.effect({ ...info, ...hitBox, kind: 'beam' }, skill.id === 'geto-uzumaki' ? 42 : 34);
         return;
       }
-      case 'summon':
-        this.summon(skill, skill.summon ?? 'spirit');
+      case 'summon': {
+        const requested = skill.summon ?? 'spirit';
+        const kind: SummonKind = requested === 'dogs' ? (Math.random() < 0.5 ? 'dogs' : 'dogs-white') : requested;
+        this.summon(skill, kind);
         return;
+      }
       case 'swarm':
         if (skill.id === 'megumi-combination') {
-          this.summon(skill, 'dogs', 0.7);
+          this.summon(skill, 'dogs', 0.56);
+          this.summon(skill, 'dogs-white', 0.48, -1);
           this.summon(skill, 'nue', 0.58);
         }
         this.fields.push({ x, y, radius: skill.range, life: 142, age: 0, damage, color: skill.color, facing, kind: 'swarm', skillId: skill.id });
@@ -1140,24 +1153,26 @@ export class Battle {
     });
   }
 
-  private summon(skill: Skill, kind: SummonKind, scale = 1): void {
+  private summon(skill: Skill, kind: SummonKind, scale = 1, side: -1 | 1 = 1): void {
     const { player } = this.state;
     const motion = summonMotion[kind];
     const flying = kind === 'nue';
+    const initialStyle = (Math.floor(Math.random() * 3) % 3) as SummonAttackStyle;
     this.companions.push({
       id: this.nextId++,
       kind,
-      x: clamp(player.x + player.facing * 54, LEFT, RIGHT),
-      y: player.y - (flying ? 122 : 0),
+      x: clamp(player.x + player.facing * 54 * side, LEFT, RIGHT),
+      y: player.y - (flying ? 124 : 0),
       facing: player.facing,
       age: 0,
       life: motion.life,
       damage: skill.damage * scale,
-      color: skill.color,
+      color: kind === 'dogs-white' ? '#e8f0f6' : skill.color,
       range: skill.range,
       interval: motion.interval,
       skillId: skill.id,
       moving: false,
+      attackStyle: initialStyle,
     });
   }
 
@@ -1169,22 +1184,78 @@ export class Battle {
         null,
       );
       const targetX = nearest?.x ?? player.x + player.facing * 50;
-      ally.facing = facingOf(targetX - ally.x);
-      const speed = ally.kind === 'elephant' ? 3.4 : ally.kind === 'nue' ? 9.4 : 6.8;
+      const intervalFrame = ally.age % ally.interval;
+      const isWarn = intervalFrame >= ally.interval - 6;
+      const isStrike = ally.age >= ally.interval && intervalFrame < 7;
+
+      // Rotate to a fresh randomized attack style right when entering each windup!
+      if (intervalFrame === ally.interval - 6) {
+        ally.attackStyle = nextAttackStyle(ally.attackStyle, ally.id + ally.age);
+      }
+
+      if (Math.abs(targetX - ally.x) > 4) ally.facing = facingOf(targetX - ally.x);
+      const speed = ally.kind === 'elephant' ? 3.4 : ally.kind === 'nue' ? 9.4 : ally.kind === 'dogs-white' ? 9.6 : 6.8;
       const cling = ally.kind === 'rika' && Math.abs(targetX - player.x) > 250;
       const nextX = toward(ally.x, cling ? player.x : targetX, speed);
       ally.moving = Math.abs(nextX - ally.x) > 0.3;
       ally.x = nextX;
-      const airborne = ally.kind === 'nue' ? 112 : 0;
-      ally.y = toward(ally.y, FLOOR - airborne, 4.5);
+
+      // Distinct vertical & plunge trajectories per shikigami and randomized attack style!
+      let targetY = FLOOR;
+      if (ally.kind === 'nue') {
+        if (ally.attackStyle === 0 && isStrike) targetY = FLOOR - 38;
+        else if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 146;
+        else if (ally.attackStyle === 1) targetY = FLOOR - 134;
+        else if (ally.attackStyle === 2 && (isWarn || isStrike)) targetY = FLOOR - 64;
+        else targetY = FLOOR - 120;
+        ally.y = toward(ally.y, targetY, isStrike ? 18 : 6.5);
+      } else if (ally.kind === 'dogs') {
+        if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 34;
+        else if (ally.attackStyle === 2 && isStrike) targetY = FLOOR - 26;
+        ally.y = toward(ally.y, targetY, 10);
+      } else {
+        if (ally.kind === 'dogs-white' && ally.attackStyle === 1 && isStrike) targetY = FLOOR - 18;
+        ally.y = toward(ally.y, targetY, 8);
+      }
+
       const shouldStrike = ally.age > 0 && ally.age % ally.interval === 0;
       if (shouldStrike) {
-        const range = Math.max(64, Math.min(ally.range * 0.48, 202));
+        const style = ally.attackStyle;
+        // Distinct strike movement & hitbox feel per shikigami variant!
+        if (ally.kind === 'dogs') {
+          if (style === 1) ally.x = clamp(ally.x + ally.facing * 46, LEFT, RIGHT);
+          else if (style === 2 && nearest !== null) ally.x = clamp(nearest.x - ally.facing * 18, LEFT, RIGHT);
+        } else if (ally.kind === 'dogs-white') {
+          if (style === 0) ally.x = clamp(ally.x + ally.facing * 54, LEFT, RIGHT);
+          else if (style === 1 && nearest !== null) {
+            // Phantom Twin-Dash Flank: streak PAST the enemy and spin around behind them!
+            ally.x = clamp(nearest.x + ally.facing * 62, LEFT, RIGHT);
+            ally.facing = ally.facing === 1 ? -1 : 1;
+          }
+        } else if (ally.kind === 'nue' && style === 2) {
+          ally.x = clamp(ally.x + ally.facing * 72, LEFT, RIGHT);
+        }
+
+        const baseRange = Math.max(64, Math.min(ally.range * 0.48, 202));
+        const range = (ally.kind === 'nue' && style === 1) || (ally.kind === 'dogs-white' && style === 2) ? baseRange * 1.32 : baseRange;
         const area = around(ally.x, FLOOR - 172, range, 178);
-        const push = ally.kind === 'elephant' ? ally.facing * 56 : ally.kind === 'toad' ? 0 : ally.facing * 26;
-        const stun = ally.kind === 'rabbits' ? 30 : ally.kind === 'serpent' ? 42 : 13;
-        this.hitArea(area, ally.damage, ally.color, push, stun, {
-          power: ally.kind === 'elephant' ? 'heavy' : 'medium',
+        const dmgScale = ally.kind === 'dogs' && style === 0 ? 1.15 : ally.kind === 'dogs-white' ? 0.86 : 1;
+        const push =
+          ally.kind === 'elephant'
+            ? ally.facing * 56
+            : ally.kind === 'toad' || (ally.kind === 'dogs-white' && style === 1)
+              ? 0
+              : ally.kind === 'dogs' && style === 0
+                ? ally.facing * 48
+                : ally.kind === 'dogs-white' && style === 2
+                  ? ally.facing * 38
+                  : ally.facing * 26;
+        const stun =
+          ally.kind === 'rabbits' ? 30 : ally.kind === 'serpent' ? 42 : ally.kind === 'dogs' && style === 2 ? 24 : ally.kind === 'nue' && style === 1 ? 22 : 14;
+        const power = ally.kind === 'elephant' || (ally.kind === 'dogs' && style !== 1) ? 'heavy' : 'medium';
+
+        this.hitArea(area, ally.damage * dmgScale, ally.color, push, stun, {
+          power,
           source: 'summon',
           direction: ally.facing,
           skillId: ally.skillId,
@@ -1197,11 +1268,12 @@ export class Battle {
             ...area,
             kind: 'impact',
             summon: ally.kind,
+            attackStyle: style,
             color: ally.color,
             progress: 0,
             facing: ally.facing,
           },
-          15,
+          16,
         );
       }
       ally.age++;
@@ -2140,7 +2212,7 @@ export class Battle {
       facing: ally.facing,
       progress: ally.age / ally.life,
       skillId: ally.skillId,
-      summonAnimation: { age: ally.age, motion: companionMotion(ally) },
+      summonAnimation: { age: ally.age, motion: companionMotion(ally), style: ally.attackStyle },
     }));
     this.state.effects = [...this.visuals, ...summons];
   }

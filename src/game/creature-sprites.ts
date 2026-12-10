@@ -32,6 +32,7 @@ interface CreaturePosition {
 
 interface CreaturePose {
   progress?: number;
+  style?: 0 | 1 | 2;
 }
 
 interface CreatureWeight {
@@ -95,7 +96,29 @@ export async function preloadCreatureSprites(ids: Iterable<CreatureId>): Promise
   await Promise.all(Array.from(new Set(ids), preloadCreature));
 }
 
-function frameIndex(motion: CreatureSpriteMotion, age: number, progress: number | undefined): number {
+const DOG_RUN_CYCLE = [2, 3, 4, 2] as const;
+
+function frameIndex(id: CreatureId, motion: CreatureSpriteMotion, age: number, progress: number | undefined, style: 0 | 1 | 2, frameCount: number): number {
+  if (frameCount >= 12) {
+    switch (motion) {
+      case 'idle':
+        return id === 'nue' ? Math.floor(age / 5) % 4 : Math.floor(age / 14) % 2;
+      case 'walk':
+      case 'run':
+        if (id === 'nue') return Math.floor(age / 4) % 4;
+        return DOG_RUN_CYCLE[Math.floor(age / 4) % DOG_RUN_CYCLE.length] ?? 2;
+      case 'warn':
+        return style === 0 ? 6 : style === 1 ? 8 : 10;
+      case 'strike':
+        return style === 0 ? 7 : style === 1 ? 9 : 11;
+      case 'recover':
+        if (progress !== undefined && progress >= 0.65) return 0;
+        return 5;
+      case 'hurt':
+      case 'death':
+        return 5;
+    }
+  }
   switch (motion) {
     case 'walk':
     case 'run':
@@ -149,7 +172,8 @@ export function drawCreatureSprite(
   const atlas = atlasFor(id);
   const image = textures.get(id);
   const progress = pose?.progress === undefined ? undefined : unit(pose.progress);
-  const frame = atlas?.frames[frameIndex(motion, age, progress)];
+  const style = pose?.style ?? 0;
+  const frame = atlas?.frames[frameIndex(id, motion, age, progress, style, atlas.frames.length)];
   if (atlas === undefined || frame === undefined || image === undefined) return false;
 
   const { x, y, facing } = position;
@@ -161,11 +185,17 @@ export function drawCreatureSprite(
   if (weight !== undefined) {
     poseCreature(context, weight, motion, progress ?? (motion === 'death' ? unit(age / 28) : 0.32), reducedMotion);
   } else if (motion === 'death') {
-    const progress = Math.max(0, Math.min(1, age / 28));
-    if (!reducedMotion) context.rotate(-1.1 * progress);
-    context.globalAlpha *= 1 - progress;
-  } else if (id === 'nue' && motion === 'walk' && !reducedMotion) {
-    context.translate(0, 2.5 * Math.sin((age * Math.PI) / 7));
+    const p = Math.max(0, Math.min(1, age / 28));
+    if (!reducedMotion) context.rotate(-1.1 * p);
+    context.globalAlpha *= 1 - p;
+  } else if (id === 'nue' && !reducedMotion) {
+    if (motion === 'walk' || motion === 'idle') {
+      context.translate(0, 3.2 * Math.sin((age * Math.PI) / 8));
+    } else if (motion === 'strike' && style === 0) {
+      context.rotate(0.14);
+    } else if (motion === 'strike' && style === 2) {
+      context.rotate(0.08);
+    }
   }
   context.drawImage(image, frame.x, frame.y, frame.w, frame.h, -frame.anchorX * scale, -frame.anchorY * scale, frame.w * scale, frame.h * scale);
   context.restore();

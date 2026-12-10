@@ -6,14 +6,39 @@
       "image": "megumi-idle.webp",
       "frames": [
         {
+          "x": 0,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
           "x": 288,
           "y": 0,
           "w": 288,
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
-      ]
+      ],
+      "fps": 5
     },
     "run": {
       "image": "megumi-run.webp",
@@ -49,9 +74,41 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 0,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "fps": 12
+      "fps": 16
     },
     "jump": {
       "image": "megumi-jump.webp",
@@ -71,9 +128,25 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 0,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "fps": 10
+      "fps": 12
     },
     "hurt": {
       "image": "megumi-hurt.webp",
@@ -129,9 +202,33 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 0,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "phases": [1, 1, 1]
+      "phases": [2, 2, 2]
     },
     "combo2": {
       "image": "megumi-combo2.webp",
@@ -159,9 +256,33 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 0,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "phases": [1, 1, 1]
+      "phases": [2, 2, 2]
     },
     "combo3": {
       "image": "megumi-combo3.webp",
@@ -189,9 +310,33 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 0,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "phases": [1, 1, 1]
+      "phases": [2, 2, 2]
     },
     "skill1": {
       "image": "megumi-skill1.webp",
@@ -227,9 +372,41 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 0,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "phases": [2, 1, 1]
+      "phases": [3, 2, 3]
     },
     "skill2": {
       "image": "megumi-skill2.webp",
@@ -265,9 +442,41 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 0,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "phases": [2, 1, 1]
+      "phases": [3, 2, 3]
     },
     "skill3": {
       "image": "megumi-skill3.webp",
@@ -303,9 +512,41 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 0,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "phases": [2, 1, 1]
+      "phases": [3, 2, 3]
     },
     "skill4": {
       "image": "megumi-skill4.webp",
@@ -341,9 +582,41 @@
           "h": 288,
           "anchorX": 144,
           "anchorY": 226
+        },
+        {
+          "x": 0,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 288,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 576,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
+        },
+        {
+          "x": 864,
+          "y": 288,
+          "w": 288,
+          "h": 288,
+          "anchorX": 144,
+          "anchorY": 226
         }
       ],
-      "phases": [2, 1, 1]
+      "phases": [3, 2, 3]
     }
   }
 }

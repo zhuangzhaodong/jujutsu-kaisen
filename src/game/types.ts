@@ -10,8 +10,9 @@ export type SkillAction = Exclude<Action, 'attack' | 'jump'>;
 export const SKILL_ACTIONS = ['skill1', 'skill2', 'skill3', 'skill4'] as const;
 export type Facing = -1 | 1;
 export type SkillKind = 'guard' | 'pull' | 'repulse' | 'beam' | 'summon' | 'swarm' | 'ritual' | 'burst' | 'dash' | 'sweep' | 'speech' | 'heal';
-export type SummonKind = 'dogs' | 'nue' | 'serpent' | 'toad' | 'elephant' | 'rabbits' | 'mahoraga' | 'spirit' | 'rika';
+export type SummonKind = 'dogs' | 'dogs-white' | 'nue' | 'serpent' | 'toad' | 'elephant' | 'rabbits' | 'mahoraga' | 'spirit' | 'rika';
 export type SummonMotion = 'idle' | 'walk' | 'warn' | 'strike' | 'recover';
+export type SummonAttackStyle = 0 | 1 | 2;
 
 export interface Box {
   x: number;
@@ -197,7 +198,8 @@ export interface Effect extends Box {
   progress: number;
   facing: Facing;
   summon?: SummonKind;
-  summonAnimation?: { age: number; motion: SummonMotion };
+  summonAnimation?: { age: number; motion: SummonMotion; style?: SummonAttackStyle };
+  attackStyle?: SummonAttackStyle;
   skillId?: string;
   enhanced?: boolean;
   castOrigin?: { x: number; y: number };

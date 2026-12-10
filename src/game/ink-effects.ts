@@ -4,10 +4,11 @@ import type { Effect } from './types';
 export function drawSummonEntrance(c: Canvas, fx: Effect, x: number, base: number, reduced: boolean): void {
   const firstFrames = decay(fx.progress, 0.045, 0.24);
   if (firstFrames <= 0) return;
-  if (fx.summon !== 'dogs' && fx.summon !== 'nue' && fx.summon !== 'spirit') return;
+  if (fx.summon !== 'dogs' && fx.summon !== 'dogs-white' && fx.summon !== 'nue' && fx.summon !== 'spirit') return;
   const reveal = reduced ? 1 : 0.68 + 0.32 * easeOut(fx.progress * 22);
   const spirit = fx.summon === 'spirit';
   const bird = fx.summon === 'nue';
+  const whiteDog = fx.summon === 'dogs-white';
   const width = (spirit ? 38 : 62) * reveal;
   const y = base + (bird ? -32 : 3);
   c.save();
@@ -15,13 +16,12 @@ export function drawSummonEntrance(c: Canvas, fx: Effect, x: number, base: numbe
   c.translate(x, y);
   c.scale(fx.facing, 1);
   if (bird) {
-    shadowLick(c, width * 1.15, 24 * reveal, '#050609');
+    shadowLick(c, width * 1.1, 22 * reveal, '#050609cc');
     if (!reduced) {
       for (let i = 0; i < 6; i++) {
         const z = seed01(fx.id + i * 11);
         shard(c, (z - 0.5) * width * 1.4, -22 + z * 28, 18 * (z - 0.3), -12 - z * 18, 0.25, i % 2 === 0 ? '#c45222' : '#06070a');
       }
-      bolt(c, -width * 0.72, -16, width * 1.38, 12, fx.id, '#07080d', '#ffbd3a');
     }
   } else if (spirit) {
     const tilt = reduced ? -0.7 : -0.7 + fx.progress * 14;
@@ -36,13 +36,13 @@ export function drawSummonEntrance(c: Canvas, fx: Effect, x: number, base: numbe
       }
     }
   } else {
-    // Divine Dog: Totality bursting straight out of a splashing black sumi-e ink pool!
-    shadowLick(c, width * 1.35, 24 * reveal, '#040508');
-    ring(c, -4, 0, width * 1.05, 8 * reveal, 0.12, 2.9, '#e6eceabb', 2);
+    // Black Dog / White Dog erupting from splashing liquid shadow ink (no crisp wireframe ring!)
+    shadowLick(c, width * 1.35, 24 * reveal, whiteDog ? '#1d2530cc' : '#040508ee');
     for (let i = 0; i < (reduced ? 4 : 9); i++) {
       const z = seed01(fx.id + i * 6);
       const px = (z - 0.5) * width * 1.85;
-      shard(c, px, -3 - i * 2.2, (z - 0.5) * 32, -26 - 24 * z, 0.3, i % 4 === 0 ? '#df2036' : i % 3 === 0 ? '#eaefed' : '#050609');
+      const color = whiteDog ? (i % 4 === 0 ? '#df2036' : i % 2 === 0 ? '#eef4fa' : '#1c2430') : i % 4 === 0 ? '#df2036' : i % 3 === 0 ? '#eaefed' : '#050609';
+      shard(c, px, -3 - i * 2.2, (z - 0.5) * 32, -26 - 24 * z, 0.3, color);
     }
   }
   c.restore();

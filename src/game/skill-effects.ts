@@ -65,18 +65,29 @@ export function drawSkillWindup(c: Canvas, player: Player, reduced: boolean): vo
 export function drawSummonAura(c: Canvas, fx: Effect, x: number, base: number, reduced: boolean): void {
   const isRika = fx.summon === 'rika';
   const isCurse = fx.summon === 'spirit';
+  const isNue = fx.summon === 'nue';
+  const isDog = fx.summon === 'dogs' || fx.summon === 'dogs-white';
   const isMegumi = !isRika && !isCurse;
-  const width = isRika ? 46 : isCurse ? 34 : fx.summon === 'dogs' ? 52 : 42;
   const pulse = reduced ? 1 : 1 + Math.sin(fx.progress * TAU * 2) * 0.14;
-  disc(c, x, base + 2, width, 8 * pulse, isRika ? '#4f2548b4' : isMegumi ? '#030508eb' : '#0b061cd8');
-  drawSummonEntrance(c, fx, x, base, reduced);
-  if (isMegumi) {
-    if (!reduced && fx.summon === 'dogs') {
-      // Subtle sumi-e liquid shadow ink rim beneath Divine Dog: Totality's paws
-      disc(c, x, base + 3, width * 0.88, 5 * pulse, '#05070ae0');
-    }
+
+  if (isNue) {
+    // Nue flies in the sky: shadow belongs on the actual ground (FLOOR = 448), tiny and subtle!
+    const FLOOR = 448;
+    const alt = Math.max(0, FLOOR - (fx.y + fx.h));
+    const rx = Math.max(10, 19 - alt * 0.055);
+    const ry = Math.max(2.1, 3.8 - alt * 0.011);
+    c.save();
+    c.globalAlpha *= Math.max(0.28, 0.56 - alt * 0.0018);
+    disc(c, x, FLOOR + 2, rx, ry, '#030508');
+    c.restore();
+    drawSummonEntrance(c, fx, x, base, reduced);
     return;
   }
+
+  const width = isRika ? 46 : isCurse ? 34 : isDog ? 50 : 40;
+  disc(c, x, base + 2, width, 8 * pulse, isRika ? '#4f2548b4' : isMegumi ? '#030508dc' : '#0b061cd8');
+  drawSummonEntrance(c, fx, x, base, reduced);
+  if (isMegumi) return;
   if (drawCompanionSheet(c, fx, x, base, reduced)) return;
   if (!reduced) {
     const aura = c.createRadialGradient(x, base - 24, 4, x, base - 24, 54);

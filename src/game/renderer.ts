@@ -1336,6 +1336,7 @@ function summon(c: CanvasRenderingContext2D, id: SummonKind, frame: number): voi
   const rootY = -19 + stage * 3;
   switch (id) {
     case 'dogs':
+    case 'dogs-white':
       polygon(
         c,
         [
@@ -1719,7 +1720,15 @@ function effect(c: CanvasRenderingContext2D, fx: Effect, reduced: boolean): void
         drawSummonAura(c, fx, x, base, reduced);
         if (fx.summon !== undefined) {
           const animation = fx.summonAnimation;
-          const drawn = drawCreatureSprite(c, fx.summon, animation?.motion ?? 'idle', animation?.age ?? 0, { x, y: fx.y + h, facing }, reduced);
+          const drawn = drawCreatureSprite(
+            c,
+            fx.summon,
+            animation?.motion ?? 'idle',
+            animation?.age ?? 0,
+            { x, y: fx.y + h, facing },
+            reduced,
+            animation?.style === undefined ? undefined : { style: animation.style },
+          );
           if (!drawn) drawActorFrame(c, fx.summon, 'strike', progress * 15, { x, y: base, scale: 0.9 + 0.2 * Math.sin(progress * Math.PI), facing });
         }
         break;
@@ -2055,7 +2064,8 @@ export class Renderer {
     // The Culling Game boss can also call a crawler outside the stage's normal waves.
     if (stageId === 'culling') enemies.push('crawler');
     const summons = loadout.flatMap<SummonKind>(({ id, summon }) => {
-      if (id === 'megumi-combination') return ['dogs', 'nue'];
+      if (id === 'megumi-combination') return ['dogs', 'dogs-white', 'nue'];
+      if (summon === 'dogs') return ['dogs', 'dogs-white'];
       return summon === undefined ? [] : [summon];
     });
     await Promise.all([

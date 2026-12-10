@@ -16,6 +16,10 @@ const smooth = (value: number) => {
   return t * t * (3 - 2 * t);
 };
 
+export function ultimatePlate(id: 'shadow' | 'spiral' | 'blades'): HTMLImageElement | undefined {
+  return plates.get(id);
+}
+
 export function preloadUltimatePlate(hero: HeroId): Promise<void> {
   if (hero === 'gojo') return Promise.resolve();
   const id = heroPlates[hero];
@@ -167,7 +171,7 @@ export class UltimateCinematics {
     c.beginPath();
     c.rect(-16, -16, width + 32, height + 32);
     c.clip();
-    const plate = shot.scene === 'shrine' || shot.scene === 'shadow' ? undefined : plates.get(shot.scene);
+    const plate = shot.scene === 'shrine' ? undefined : plates.get(shot.scene);
     if (plate !== undefined && plate.naturalWidth > 0) {
       const scale = Math.max((width + 40) / plate.naturalWidth, (height + 32) / plate.naturalHeight) * (1 + time * 0.044);
       const w = plate.naturalWidth * scale;
@@ -175,40 +179,24 @@ export class UltimateCinematics {
       c.drawImage(plate, (width - w) / 2, (height - h) * 0.43, w, h);
     } else if (shot.scene === 'shrine') {
       drawStageBackdrop(c, 'shrine', camera, width, height, false);
-    } else if (shot.scene === 'shadow') {
-      // Cold moonlit sumi-e ink wash (replaces purple shadow.webp plate)
-      const grad = c.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, '#04080de8');
-      grad.addColorStop(0.65, '#0b161dd8');
-      grad.addColorStop(1, '#020406f6');
-      c.fillStyle = grad;
-      c.fillRect(0, 0, width, height);
     } else {
       c.fillStyle = '#0a0c1e';
       c.fillRect(0, 0, width, height);
     }
     c.restore();
+    if (shot.scene === 'shadow') return;
     const x = Math.max(width * 0.22, Math.min(width * 0.78, shot.x - camera));
     const y = height * 0.42;
     c.save();
     c.globalAlpha *= 0.37 * (1 - time);
     c.strokeStyle = shot.tint;
-    if (shot.scene === 'spiral' || shot.scene === 'shadow') {
+    if (shot.scene === 'spiral') {
       const spread = 22 + time * 56;
-      const ratio = shot.scene === 'shadow' ? 0.14 : 0.83;
       for (let layer = 0; layer < 5; layer++) {
         const radius = (layer + 1) * spread;
-        const turn = time * (shot.scene === 'spiral' ? 4 : -2);
+        const turn = time * 4;
         c.beginPath();
-        c.ellipse(
-          x,
-          shot.scene === 'shadow' ? height * 0.78 : y,
-          radius,
-          radius * ratio,
-          shot.scene === 'shadow' ? 0 : -0.12,
-          turn + layer,
-          turn + layer + tau * 0.61,
-        );
+        c.ellipse(x, y, radius, radius * 0.83, -0.12, turn + layer, turn + layer + tau * 0.61);
         c.lineWidth = layer % 2 === 0 ? 2.2 : 0.9;
         c.stroke();
       }
