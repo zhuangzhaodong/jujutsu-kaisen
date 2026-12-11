@@ -1,8 +1,68 @@
 import { drawCrossStarburst, drawShockRing3D } from './limitless-sakuga';
+import { drawGlowingSphere3D, SPHERE_3D_RED } from './sphere-3d';
 import { decay, easeOut, seed01, shard, unit, type Canvas } from './technique-brush';
 import type { Effect } from './types';
 
 const FLOOR = 448;
+
+function drawHomingRedSphere(c: Canvas, origin: { x: number; y: number }, head: { x: number; y: number }, t: number, reduced: boolean): void {
+  const dx = head.x - origin.x;
+  const dy = head.y - origin.y;
+  const dist = Math.max(12, Math.hypot(dx, dy));
+  const angle = Math.atan2(dy, dx);
+  const fade = decay(t, 0.4, 0.6);
+
+  c.save();
+  // 1. Directional propulsion corridor connecting palm origin -> homing 3D Red orb.
+  c.translate(origin.x, origin.y);
+  c.rotate(angle);
+  if (!reduced) c.globalCompositeOperation = 'lighter';
+  const beam = c.createLinearGradient(0, 0, dist, 0);
+  beam.addColorStop(0, '#ff183000');
+  beam.addColorStop(0.35, '#ff183299');
+  beam.addColorStop(0.85, '#ff6880eb');
+  beam.addColorStop(1, '#ffffff');
+  c.globalAlpha = fade * (reduced ? 0.65 : 0.92);
+  c.fillStyle = beam;
+  c.beginPath();
+  c.moveTo(0, -10);
+  c.lineTo(dist, -26);
+  c.lineTo(dist + 18, 0);
+  c.lineTo(dist, 26);
+  c.lineTo(0, 10);
+  c.closePath();
+  c.fill();
+
+  c.fillStyle = '#ffffff';
+  c.beginPath();
+  c.moveTo(8, -4);
+  c.lineTo(dist, -11);
+  c.lineTo(dist + 8, 0);
+  c.lineTo(dist, 11);
+  c.lineTo(8, 4);
+  c.closePath();
+  c.fill();
+
+  const rings = reduced ? 2 : 4;
+  for (let i = 0; i < rings; i++) {
+    const frac = (i + 0.35) / rings;
+    drawShockRing3D(c, dist * frac, 0, 12 + frac * 14, 24 + frac * 22, 0, '#ff1c36', '#ffffff', 3.2 * (1 - frac * 0.4), fade * 0.85);
+  }
+  c.restore();
+
+  // 2. Blazing 3D Glowing Red Sphere streaking straight toward Blue!
+  drawGlowingSphere3D(c, {
+    x: head.x,
+    y: head.y,
+    radius: reduced ? 22 : 28,
+    phase: t * 18,
+    palette: SPHERE_3D_RED,
+    reduced,
+    rings: 4,
+    sparks: 16,
+    intensity: fade,
+  });
+}
 
 function drawScorchedTrench(c: Canvas, startX: number, endX: number, fade: number, seed: number, reduced: boolean): void {
   const span = Math.abs(endX - startX);
@@ -68,9 +128,8 @@ function drawScorchedTrench(c: Canvas, startX: number, endX: number, fade: numbe
 }
 
 /**
- * Draws Gojo's Cursed Technique Reversal: Red — Full-Screen Crimson-White Repulsion Shockwave (全屏红白冲击波).
- * Razor-sharp, high-contrast anime combat shockwave beam with 3D sonic-boom rings, jagged crimson plasma shear,
- * blinding pure-white incandescent core, and ground fissure blast.
+ * Draws Gojo's Cursed Technique Reversal: Red — Full-Screen Crimson-White Repulsion Shockwave (全屏红白冲击波)
+ * or homing 3D glowing Red sphere locking onto an active Blue orb to trigger Unlimited Hollow Purple.
  */
 export function drawTyphoon(c: Canvas, fx: Effect, reduced: boolean): void {
   const t = unit(fx.progress);
@@ -78,6 +137,10 @@ export function drawTyphoon(c: Canvas, fx: Effect, reduced: boolean): void {
   if (fade <= 0.01) return;
 
   const origin = fx.castOrigin ?? { x: fx.facing === 1 ? fx.x : fx.x + fx.w, y: fx.y + fx.h * 0.5 };
+  if (fx.enhanced === true && fx.waveHead !== undefined) {
+    drawHomingRedSphere(c, origin, fx.waveHead, t, reduced);
+    return;
+  }
   const leadX = fx.waveHead?.x ?? fx.waveContact?.x ?? (fx.facing === 1 ? fx.x + fx.w : fx.x);
   const length = Math.max(120, Math.abs(leadX - origin.x));
   const enhanced = fx.enhanced === true;
@@ -242,6 +305,23 @@ export function drawTyphoon(c: Canvas, fx: Effect, reduced: boolean): void {
       }
       c.stroke();
     }
+  }
+
+  // Blazing 3D Glowing Red Sphere spearhead tearing forward down the shock corridor.
+  const orbAlpha = fade * decay(t, 0.35, 0.48);
+  if (orbAlpha > 0.03) {
+    c.globalCompositeOperation = 'source-over';
+    drawGlowingSphere3D(c, {
+      x: Math.min(length, origin.x === leadX ? 64 : length),
+      y: 0,
+      radius: Math.max(16, baseRadius * 0.48),
+      phase: t * 20,
+      palette: SPHERE_3D_RED,
+      reduced,
+      rings: 3,
+      sparks: 12,
+      intensity: orbAlpha,
+    });
   }
 
   c.restore();

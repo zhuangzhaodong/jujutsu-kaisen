@@ -10,6 +10,7 @@ import { GOJO_PURPLE_BURST_FRAME, GOJO_PURPLE_CONTACT_FRAMES, GOJO_PURPLE_STARTU
 import { drawBlueFrameVignette, drawCrossStarburst, drawShockRing3D, drawSpeedLines } from './limitless-sakuga';
 import { decay, disc, easeOut, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 import type { BattleState, Effect } from './types';
+import { drawUnlimitedPurpleOverlay } from './unlimited-purple-vfx';
 
 function drawRedScreenOverlay(c: Canvas, state: BattleState, camera: number, w: number, h: number, reduced: boolean): void {
   const pose = state.player.pose;
@@ -26,9 +27,9 @@ function drawRedScreenOverlay(c: Canvas, state: BattleState, camera: number, w: 
     c.restore();
   }
 
-  // Release: 过曝白闪 (Overexposed White-Out Impact Frame!) + Full-Screen Red-White Lens Flash & Speedlines!
+  // Release: skip white-out flash when homing into Blue orb so the 3D sphere collision stays crystal-clear.
   const redFx = state.effects.find((fx) => fx.skillId === 'gojo-red' && fx.kind === 'orb');
-  if (redFx === undefined) return;
+  if (redFx === undefined || redFx.enhanced === true) return;
   const p = unit(redFx.progress);
   if (p > 0.55) return;
 
@@ -413,5 +414,6 @@ export function drawLimitlessScreenOverlay(c: Canvas, state: BattleState, camera
   if (state.config.heroId !== 'gojo') return;
   drawRedScreenOverlay(c, state, camera, w, h, reduced);
   drawPurpleScreenOverlay(c, state, camera, w, h, reduced);
+  drawUnlimitedPurpleOverlay(c, state, camera, w, h, reduced);
   drawDomainScreenOverlay(c, state, w, h, reduced);
 }

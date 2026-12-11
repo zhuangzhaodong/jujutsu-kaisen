@@ -1,5 +1,6 @@
 import { drawCrossStarburst, drawShockRing3D } from './limitless-sakuga';
 import { skillTexture } from './skill-textures';
+import { drawGlowingSphere3D, SPHERE_3D_BLUE } from './sphere-3d';
 import { decay, disc, easeOut, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 import type { Effect, Facing } from './types';
 
@@ -89,12 +90,12 @@ function gatheringLights(c: Canvas, age: number, radius: number, merge: number, 
 }
 
 /**
- * Draws Gojo's overhead Blue singularity sphere (头顶聚蓝球) gathering directly above his head before warping.
+ * Draws Gojo's overhead 3D Blue singularity sphere (头顶聚蓝球) gathering directly above his head before warping.
  */
 export function drawBlueOverheadCharge(c: Canvas, x: number, y: number, amount: number, reduced: boolean): void {
   const charge = easeOut(unit(amount * 1.15));
   if (charge <= 0.01) return;
-  const radius = 7 + charge * (reduced ? 15 : 21);
+  const radius = 8 + charge * (reduced ? 15 : 22);
   const spin = reduced ? -0.4 : -amount * 14;
   const flame = blueTexture();
 
@@ -114,16 +115,20 @@ export function drawBlueOverheadCharge(c: Canvas, x: number, y: number, amount: 
     for (let i = 0; i < (reduced ? 3 : 5); i++) flareTongue(c, radius * 1.25, spin, i);
   }
 
-  // Deep dark-indigo gravity well + glowing core.
   c.globalCompositeOperation = 'source-over';
-  const well = c.createRadialGradient(0, 0, 0, 0, 0, radius * 0.88);
-  well.addColorStop(0, '#02092e');
-  well.addColorStop(0.65, INDIGO);
-  well.addColorStop(1, '#081c8800');
-  disc(c, 0, 0, radius * 0.88, radius * 0.88, well);
+  drawGlowingSphere3D(c, {
+    x: 0,
+    y: 0,
+    radius,
+    phase: spin * 0.45,
+    palette: SPHERE_3D_BLUE,
+    reduced,
+    rings: 3,
+    sparks: 10,
+    intensity: 0.72 + charge * 0.28,
+  });
 
   if (!reduced) c.globalCompositeOperation = 'lighter';
-  glare(c, radius * 0.94, 0.55 + charge * 0.45);
   drawShockRing3D(c, 0, 0, radius * (1.85 - charge * 0.55), radius * (0.62 - charge * 0.16), -0.26, '#267cff', '#d8faff', 2.1, charge * 0.88);
   gatheringLights(c, amount * 0.6, radius * 1.3, amount, reduced);
 
@@ -212,9 +217,18 @@ export function drawBlueHoverCharge(c: Canvas, amount: number, reduced: boolean)
   if (charge <= 0) return;
   c.save();
   c.translate(8, -6);
+  drawGlowingSphere3D(c, {
+    x: 0,
+    y: 0,
+    radius: 10 + charge * 11,
+    phase: amount * -10,
+    palette: SPHERE_3D_BLUE,
+    reduced,
+    rings: 2,
+    sparks: 8,
+    intensity: (reduced ? 0.72 : 0.96) * (0.55 + 0.45 * charge),
+  });
   if (!reduced) c.globalCompositeOperation = 'lighter';
-  c.globalAlpha *= (reduced ? 0.72 : 0.96) * (0.55 + 0.45 * charge);
-  glare(c, 8 + charge * 10, 0.95);
   drawShockRing3D(c, 0, 0, 18 + charge * 12, 7 + charge * 5, -0.35, '#2474ff', '#dafaff', 2, 0.85);
   gatheringLights(c, amount * 0.3, 14 + 10 * charge, charge * 0.8, reduced);
   c.restore();
@@ -231,7 +245,17 @@ export function drawLapseBlue(c: Canvas, fx: Effect, reduced: boolean): void {
     c.globalAlpha *= reduced ? 0.82 : 0.98;
     shard(c, -10, 0, -42 - 36 * travel, 0, 0.42, '#2d7fff');
     shard(c, -4, 0, -26 - 24 * travel, 0, 0.18, '#ffffff');
-    glare(c, 11 + travel * 8, 0.96);
+    c.globalCompositeOperation = 'source-over';
+    drawGlowingSphere3D(c, {
+      x: 0,
+      y: 0,
+      radius: 14 + travel * 9,
+      phase: travel * -12,
+      palette: SPHERE_3D_BLUE,
+      reduced,
+      rings: 3,
+      sparks: 10,
+    });
     return;
   }
 
@@ -280,7 +304,6 @@ export function drawLapseBlue(c: Canvas, fx: Effect, reduced: boolean): void {
   // Active gravitational suction vortex (吸扯漩涡).
   const holdPhase = unit(age / collapseStart);
   const gather = easeOut(holdPhase * 3.2);
-  // Brief implosion crunch right before collapse launch!
   const crunch = holdPhase > 0.86 ? 1 - ((holdPhase - 0.86) / 0.14) * 0.42 : 1;
   const radius = (18 + 30 * gather) * crunch;
   const spin = reduced ? -0.58 : -age * 18.5;
@@ -319,15 +342,26 @@ export function drawLapseBlue(c: Canvas, fx: Effect, reduced: boolean): void {
   }
   c.restore();
 
-  // Dark indigo gravitational singularity horizon + glaring core + tilted 3D pull rings.
+  // Dark indigo gravitational singularity horizon + rotating 3D Blue sphere core!
   const deep = c.createRadialGradient(0, 0, 0, 0, 0, radius * 0.88);
   deep.addColorStop(0, '#020828');
   deep.addColorStop(0.64, INDIGO);
   deep.addColorStop(1, '#0a1b8100');
   disc(c, 0, 0, radius * 0.88, radius * 0.85, deep);
 
+  drawGlowingSphere3D(c, {
+    x: 0,
+    y: 0,
+    radius: radius * 0.86,
+    phase: spin * 0.55,
+    palette: SPHERE_3D_BLUE,
+    reduced,
+    rings: 4,
+    sparks: 14,
+  });
+
   if (!reduced) c.globalCompositeOperation = 'lighter';
-  glare(c, radius * 0.98, 0.96);
+  glare(c, radius * 0.72, 0.55);
   drawShockRing3D(c, 0, 0, radius * 1.82, radius * 0.62, spin * 0.16, '#1f6eff', '#c4f4ff', 2.8, 0.86);
   if (!reduced) drawShockRing3D(c, 0, 0, radius * 1.48, radius * 0.46, -spin * 0.2 + 0.7, '#58c0ff', '#ffffff', 1.9, 0.72);
   gatheringLights(c, age * 1.4, radius * 1.15, (age * 2.5) % 1, reduced);

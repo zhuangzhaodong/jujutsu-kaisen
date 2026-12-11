@@ -1,4 +1,4 @@
-import { drawKatanaTrace } from './normal-attack-trace';
+import { drawNormalAttackVfx } from './normal-attack-trace';
 import { drawContactImpact, drawSkillBackdrop, drawSkillEffect, drawSkillWindup, drawSummonAura } from './skill-effects';
 import { drawHeroScreenOverlay } from './hero-overlays';
 import { drawBlueWarpTrail } from './lapse-blue-effects';
@@ -1931,9 +1931,8 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
     drawActorFrame(c, config.heroId, fallback, artFrame, props);
   }
   c.restore();
-  // Only Yuta's katana leaves a thin, pale steel trace; other normal hits stay sprite-only and dark.
-  if (config.heroId === 'yuta' && pose !== null && pose.action === 'attack' && releaseAge > 0 && releaseAge <= pose.active + 2) {
-    drawKatanaTrace(c, x, y, facing, pose.combo ?? 1, clamp((releaseAge - 1) / Math.max(1, pose.active + 1), 0, 1), reducedMotion);
+  if (pose !== null && pose.action === 'attack' && releaseAge > 0 && releaseAge <= pose.active + 3) {
+    drawNormalAttackVfx(c, config.heroId, x, y, facing, pose.combo ?? 1, clamp((releaseAge - 1) / Math.max(1, pose.active + 2), 0, 1), reducedMotion);
   }
   if (player.guard > 0) {
     glow(c, x, y - 43, 52, '#5cbdf4', 0.33);

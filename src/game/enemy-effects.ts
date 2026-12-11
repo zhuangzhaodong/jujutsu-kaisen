@@ -17,6 +17,7 @@ import {
   type AttackShape,
   type EnemyInk,
 } from './enemy-effect-shapes';
+import { drawSukunaGridActive, drawSukunaGridWarning } from './sukuna-grid-vfx';
 import { TAU, disc, easeOut, line, ring, seed01, shard, unit, type Canvas } from './technique-brush';
 import type { Enemy, EnemyKind, Facing, Hazard } from './types';
 
@@ -231,6 +232,9 @@ function drawBossStrike(c: Canvas, hazard: Hazard, art: AttackShape): boolean {
       carvingCuts(c, { ...art, seed: art.seed + 170 }, false);
       c.restore();
       return true;
+    case BOSS_TECHNIQUE.sukunaGrid:
+      drawSukunaGridActive(c, art, hazard.afterglow === true);
+      return true;
     default:
       return false;
   }
@@ -325,7 +329,7 @@ export function drawEnemyHazard(c: Canvas, hazard: Hazard, reduced: boolean): vo
       ? blossomInk
       : hazard.attack === BOSS_TECHNIQUE.mahitoDouble
         ? cloneInk
-        : hazard.attack === BOSS_TECHNIQUE.sukunaDomain
+        : hazard.attack === BOSS_TECHNIQUE.sukunaDomain || hazard.attack === BOSS_TECHNIQUE.sukunaGrid
           ? shrineInk
           : palette[source];
   const facing = hazard.facing ?? 1;
@@ -341,6 +345,9 @@ export function drawEnemyHazard(c: Canvas, hazard: Hazard, reduced: boolean): vo
       disc(c, w / 2, -7 - progress * 13, 2.4, 2.4, ink.core);
     } else {
       warningGround(c, hazard, progress, ink, facing);
+      if (hazard.attack === BOSS_TECHNIQUE.sukunaGrid && kind !== 'field') {
+        drawSukunaGridWarning(c, w, h, progress, facing, hazard.id, reduced);
+      }
       if (hazard.attack === BOSS_TECHNIQUE.sukunaFire && kind !== 'field') {
         const height = 56;
         for (let i = 0; i < 9; i++) {

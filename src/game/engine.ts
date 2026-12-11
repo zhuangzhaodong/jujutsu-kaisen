@@ -26,6 +26,7 @@ import {
 } from './gojo-domain-field';
 import { GOJO_PURPLE_BURST_FRAME, GOJO_PURPLE_CONTACT_FRAMES, hollowPurpleChargeCues } from './hollow-purple-timing';
 import { GOJO_BLUE_CHARGE, GOJO_BLUE_GATHER, GOJO_BLUE_HOLD, GOJO_BLUE_LAND, isLimitlessSkill, LIMITLESS_RELEASE_PALMS } from './limitless-origin';
+import { GOJO_BLUE_ORB_LINGER, UNLIMITED_PURPLE_FUSION_FRAMES, UNLIMITED_PURPLE_TOTAL_FRAMES } from './unlimited-purple-vfx';
 import {
   SKILL_ACTIONS,
   type Action,
@@ -67,11 +68,12 @@ const KB_FRICTION = 0.74;
 const SUMMON_VANISH_FRAMES = 18;
 /** Normal hits use muted, dark contact tints (Yuta's blade stays pale steel) instead of saturated hero colors. */
 const NORMAL_HIT_TINT: Record<RunConfig['heroId'], string> = { gojo: '#56627e', megumi: '#2e333f', geto: '#4b4058', yuta: '#e6ebf2' };
-const SUPER_ARMOR_SKILLS = new Set(['megumi-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain', 'yuta-speech']);
-const CINEMATIC_WAIT_SKILLS = new Set(['megumi-combination', 'geto-uzumaki', 'yuta-domain']);
+const SUPER_ARMOR_SKILLS = new Set(['megumi-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain', 'yuta-speech', 'gojo-unlimited-purple']);
+const CINEMATIC_WAIT_SKILLS = new Set(['megumi-combination', 'geto-uzumaki', 'yuta-domain', 'gojo-unlimited-purple']);
 const GOJO_BLUE_LIFE = 52;
 const GOJO_BLUE_WAVE_FRAMES = 7;
 const GOJO_RED_WAVE_SPEED = 58;
+const GOJO_RED_HOMING_SPEED = 32;
 const GOJO_RED_CONTACT_FRAMES = 28;
 const GOJO_RED_PULSE_INTERVAL = 14;
 const GOJO_PURPLE_WAVE_SPEED = 17;
@@ -142,7 +144,15 @@ type Field = {
   | { kind: 'domain'; pulses: Map<number, number>; visual: Visual; originX: number; originFacing: Facing; slashIndex: number; slashes: DomainSlash[] }
 );
 type BlueWave = { visual: Visual; field: Field };
-type RedWave = { visual: Visual; damage: number; endX: number; hitIds: Set<number> };
+type ActiveBlueOrb = { x: number; y: number; visual: Visual };
+type RedWave = {
+  visual: Visual;
+  damage: number;
+  endX: number;
+  hitIds: Set<number>;
+  targetBlue?: { x: number; y: number; minFrames: number };
+};
+type UnlimitedPurple = { x: number; y: number; facing: Facing; visual: Visual; damage: number; age: number };
 type PurpleContact = { target: EnemyUnit | undefined; x: number; y: number; pushTo: number; age: number };
 type PurpleWave = {
   visual: Visual;
@@ -160,6 +170,7 @@ type HitDetails = Pick<BattleHit, 'power' | 'source' | 'direction' | 'skillId'> 
   periodic?: true;
   crit?: true;
   ultimate?: true;
+  unblockable?: true;
 };
 type Companion = {
   id: number;
@@ -290,10 +301,10 @@ export class Battle {
   private dashSpeed = 0;
   private blueLinkUntil = 0;
   private blueWave: BlueWave | undefined;
+  private activeBlueOrb: ActiveBlueOrb | undefined;
   private redWave: RedWave | undefined;
   private purpleWave: PurpleWave | undefined;
-  private purpleFollowUp = false;
-  private automaticPurple = false;
+  private unlimitedPurple: UnlimitedPurple | undefined;
 
   constructor(
     config: RunConfig,
@@ -527,7 +538,6 @@ export class Battle {
     const remaining = activeEnd + pose.recovery - pose.frame;
     const nextSlot = this.state.config.loadout.find((_, slot) => SKILL_ACTIONS[slot] === next);
     if (this.hero.id === 'gojo') {
-      if (this.purpleFollowUp && pose.skill?.id === 'gojo-red') return false;
       if (pose.skill?.id === 'gojo-blue' && pose.frame <= activeEnd + GOJO_BLUE_LAND) return false;
       if (pose.frame >= activeEnd && pose.action === 'attack' && this.combo === 2 && (nextSlot?.id === 'gojo-blue' || nextSlot?.id === 'gojo-red')) return true;
     }
@@ -638,23 +648,40 @@ export class Battle {
     }
     player.energy -= cost;
     player.cooldowns = player.cooldowns.map((left, slot) => (slot === index ? this.skillCooldown(skill) : left));
-    this.automaticPurple = false;
     this.startTechnique(action, skill);
     return true;
   }
 
+  private liveBlueOrbTarget(): { x: number; y: number } | undefined {
+    const orb = this.activeBlueOrb;
+    if (orb !== undefined && orb.visual.age < orb.visual.life) return { x: orb.x, y: orb.y };
+    const blueField = this.fields.find((field) => field.kind === 'pull' && field.skillId === 'gojo-blue' && field.age < field.life);
+    if (blueField !== undefined) {
+      return { x: blueField.x, y: clamp(blueField.y - 148, 128, FLOOR - 132) };
+    }
+    return undefined;
+  }
+
   private startTechnique(action: SkillAction, skill: Skill): void {
     const { player, frame } = this.state;
-    const amplified = skill.id === 'gojo-red' && this.blueLinkUntil > 0 && frame <= this.blueLinkUntil;
+    const blueTarget = skill.id === 'gojo-red' ? this.liveBlueOrbTarget() : undefined;
+    const amplified = skill.id === 'gojo-red' && (blueTarget !== undefined || (this.blueLinkUntil > 0 && frame <= this.blueLinkUntil));
     if (this.hero.id === 'gojo' && skill.id !== 'gojo-blue' && skill.id !== 'gojo-red') this.blueLinkUntil = 0;
+    const startup = amplified ? Math.min(skill.startup, 32) : skill.startup;
+    if (amplified && blueTarget !== undefined) {
+      if (Math.abs(blueTarget.x - player.x) > 12) player.facing = facingOf(blueTarget.x - player.x);
+      if (this.activeBlueOrb !== undefined) {
+        this.activeBlueOrb.visual.life = Math.max(this.activeBlueOrb.visual.life, this.activeBlueOrb.visual.age + startup + 54);
+        this.activeBlueOrb.visual.enhanced = true;
+      }
+    }
     player.pose = {
       action,
       frame: 0,
-      startup: skill.startup,
+      startup,
       active: skill.active,
       recovery: skill.recovery,
       skill,
-      ...(this.automaticPurple ? { linked: true } : {}),
       ...(amplified ? { amplified: true } : {}),
     };
     this.cues.push({ kind: 'cast', pose: player.pose });
@@ -726,24 +753,6 @@ export class Battle {
     player.movement = { kind: 'blue-land', frame: 0, duration: GOJO_BLUE_LAND, fromX: player.x, toX, fromY: player.y, toY };
   }
 
-  private fireAutomaticPurple(): boolean {
-    const index = this.state.config.loadout.findIndex(({ id }) => id === 'gojo-purple');
-    const skill = this.state.config.loadout[index];
-    const action = SKILL_ACTIONS[index];
-    this.purpleFollowUp = false;
-    if (skill === undefined || action === undefined) return false;
-    const { player } = this.state;
-    if ((player.cooldowns[index] ?? 0) > 0) return false;
-    const cost = Math.ceil((this.skillCost(skill) * 55) / 100);
-    if (player.energy < cost) return false;
-    player.energy -= cost;
-    this.automaticPurple = true;
-    player.cooldowns = player.cooldowns.map((time, slot) => (slot === index ? this.skillCooldown(skill) : time));
-    this.startTechnique(action, { ...skill, startup: 15, active: 18, recovery: 20 });
-    this.show('苍接赫 · 虚式「茈」', 80);
-    return true;
-  }
-
   private tickPlayerPose(): void {
     const { player } = this.state;
     const pose = player.pose;
@@ -782,11 +791,9 @@ export class Battle {
         this.releaseSkill(pose.skill);
       }
     }
-    if (this.purpleFollowUp && pose.skill?.id === 'gojo-red' && pose.frame >= pose.startup + pose.active + 4 && this.fireAutomaticPurple()) return;
     if (pose.frame >= pose.startup + pose.active + pose.recovery) {
       player.pose = null;
       delete player.movement;
-      this.automaticPurple = false;
     }
   }
 
@@ -869,6 +876,10 @@ export class Battle {
         this.effect({ ...info, ...around(x, y - 94, 52, 98), kind: 'guard' }, 28);
         return;
       case 'pull': {
+        if (this.activeBlueOrb !== undefined) {
+          this.activeBlueOrb.visual.age = this.activeBlueOrb.visual.life;
+          this.activeBlueOrb = undefined;
+        }
         const target = this.units.find((unit) => unit.id === player.pose?.targetId && unit.hp > 0);
         const center = clamp(target?.x ?? x + facing * Math.min(160, skill.range * 0.43), LEFT, GATE - 82);
         const fieldY = target?.y ?? y;
@@ -884,7 +895,7 @@ export class Battle {
           kind: 'pull',
           skillId: skill.id,
         };
-        this.blueLinkUntil = this.state.frame + GOJO_BLUE_HOLD + 48;
+        this.blueLinkUntil = this.state.frame + GOJO_BLUE_HOLD + GOJO_BLUE_ORB_LINGER;
         const waveHead = info.castOrigin ?? { x, y: y - 70 };
         const visualY = Math.min(fieldY - 64, Math.max(fieldY - 122, waveHead.y + 14));
         const visual = this.effect({ ...info, ...around(center, visualY - 80, field.radius, 160), kind: 'pull', waveHead }, GOJO_BLUE_HOLD);
@@ -892,14 +903,39 @@ export class Battle {
         return;
       }
       case 'repulse': {
-        const enhanced = skill.id === 'gojo-red' && this.state.player.pose?.amplified === true;
+        const blueTarget = skill.id === 'gojo-red' ? this.liveBlueOrbTarget() : undefined;
+        const lockTarget =
+          blueTarget !== undefined && (this.state.player.pose?.amplified === true || (blueTarget.x - x) * facing >= -80) ? blueTarget : undefined;
+        const enhanced = skill.id === 'gojo-red' && (lockTarget !== undefined || this.state.player.pose?.amplified === true);
         this.blueLinkUntil = 0;
-        if (enhanced) {
-          this.purpleFollowUp = true;
-          this.show('苍接赫 · 强化「赫」', 80);
-        }
-        const area = enhanced ? front(x, y, facing, skill.range * 1.24, 128) : hitBox;
         if (skill.id === 'gojo-red') {
+          if (lockTarget !== undefined) {
+            const aimFacing = Math.abs(lockTarget.x - x) > 12 ? facingOf(lockTarget.x - x) : facing;
+            player.facing = aimFacing;
+            const redPalm = LIMITLESS_RELEASE_PALMS['gojo-red'];
+            const origin = { x: x + aimFacing * redPalm[0], y: y + redPalm[1] };
+            const waveHead = { ...origin };
+            const minX = Math.min(origin.x, lockTarget.x);
+            const spanW = Math.max(120, Math.abs(lockTarget.x - origin.x));
+            const visual = this.effect(
+              {
+                ...info,
+                facing: aimFacing,
+                castOrigin: origin,
+                x: minX - 40,
+                y: Math.min(origin.y, lockTarget.y) - 60,
+                w: spanW + 80,
+                h: Math.abs(lockTarget.y - origin.y) + 120,
+                kind: 'orb',
+                enhanced: true,
+                waveHead,
+              },
+              46,
+            );
+            this.show('苍赫联动 · 飞向苍球', 54);
+            this.redWave = { visual, endX: lockTarget.x, damage: damage * 1.25, hitIds: new Set(), targetBlue: { ...lockTarget, minFrames: 7 } };
+            return;
+          }
           const origin = info.castOrigin ?? { x, y: y - 80 };
           const reach = Math.max(920, skill.range);
           const endX = clamp(origin.x + facing * reach, LEFT, GATE);
@@ -909,6 +945,7 @@ export class Battle {
           this.redWave = { visual, endX, damage: enhanced ? damage * 1.25 : damage, hitIds: new Set() };
           return;
         }
+        const area = enhanced ? front(x, y, facing, skill.range * 1.24, 128) : hitBox;
         this.hitArea(area, enhanced ? damage * 1.2 : damage, skill.color, facing * (enhanced ? 70 : 52), 18, {
           ...hit,
           power: enhanced ? 'heavy' : 'medium',
@@ -927,10 +964,7 @@ export class Battle {
           const travel = Math.ceil(Math.abs(endX - waveHead.x) / GOJO_PURPLE_WAVE_SPEED);
           const area = front(x, y, facing, Math.abs(endX - x), 160);
           const waveGround = { startX: x, endX: waveHead.x, y: FLOOR, clear: 0 };
-          const visual = this.effect(
-            { ...info, ...area, kind: 'beam', enhanced: this.automaticPurple, waveHead, waveGround },
-            travel + GOJO_PURPLE_SCAR_FADE + 4,
-          );
+          const visual = this.effect({ ...info, ...area, kind: 'beam', enhanced: false, waveHead, waveGround }, travel + GOJO_PURPLE_SCAR_FADE + 4);
           this.purpleWave = { visual, endX, damage, plowHits: new Map() };
           return;
         }
@@ -1017,7 +1051,118 @@ export class Battle {
     }
   }
 
+  private launchUnlimitedPurple(cx: number, cy: number, facing: Facing): void {
+    const { player } = this.state;
+    if (this.activeBlueOrb !== undefined) {
+      this.activeBlueOrb.visual.age = this.activeBlueOrb.visual.life;
+      this.activeBlueOrb = undefined;
+    }
+    if (this.blueWave !== undefined) {
+      this.blueWave.visual.age = this.blueWave.visual.life;
+      this.blueWave = undefined;
+    }
+    this.blueLinkUntil = 0;
+    this.fields = this.fields.filter((field) => field.skillId !== 'gojo-blue');
+    for (const v of this.visuals) {
+      if (v.skillId === 'gojo-blue' || v.skillId === 'gojo-blue-orb') v.age = v.life;
+    }
+
+    const purpleSkill = HEROES.gojo.skills.find(({ id }) => id === 'gojo-purple') ?? HEROES.gojo.skills[2];
+    const baseDamage = purpleSkill?.damage ?? 132;
+    const visual = this.effect(
+      {
+        x: cx - 180,
+        y: cy - 180,
+        w: 360,
+        h: 360,
+        kind: 'burst',
+        color: '#d84cff',
+        facing,
+        skillId: 'gojo-unlimited-purple',
+        castOrigin: { x: cx, y: cy },
+        progress: 0,
+      },
+      UNLIMITED_PURPLE_TOTAL_FRAMES,
+    );
+    this.unlimitedPurple = { x: cx, y: cy, facing, visual, damage: baseDamage, age: 0 };
+    player.invulnerable = Math.max(player.invulnerable, 86);
+    this.cinematicUntil = Math.max(this.cinematicUntil, this.state.frame + 78);
+    this.show('无限制 · 虚式「茈」', 120);
+    this.cues.push({ kind: 'technique', cue: 'purple-fusion' });
+    if (purpleSkill !== undefined) {
+      this.cues.push({
+        kind: 'voice',
+        pose: { action: 'skill3', frame: 0, startup: 1, active: 1, recovery: 1, skill: purpleSkill },
+      });
+    }
+  }
+
+  private tickUnlimitedPurple(): void {
+    const ult = this.unlimitedPurple;
+    if (ult === undefined) return;
+    const age = ++ult.age;
+    const { x: cx, y: cy, facing, damage } = ult;
+    const hitBase = {
+      source: 'skill',
+      direction: facing,
+      skillId: 'gojo-unlimited-purple',
+      penetrate: true,
+      unblockable: true,
+    } as const satisfies Partial<HitDetails> & Pick<BattleHit, 'source' | 'direction' | 'skillId'>;
+
+    // Gravitational singularity pull before full-map nuclear detonation.
+    if (age === 16) {
+      this.cues.push({ kind: 'technique', cue: 'purple-impact' });
+      for (const enemy of this.units) {
+        if (enemy.hp <= 0) continue;
+        const boss = this.isBoss(enemy);
+        enemy.x = toward(enemy.x, cx, boss ? 32 : 64);
+        enemy.stun = Math.max(enemy.stun, 24);
+      }
+    }
+
+    // Frame 29: FULL-MAP 3D SPHERICAL NUCLEAR EXPLOSION damaging & launching every live enemy on the stage!
+    if (age === UNLIMITED_PURPLE_FUSION_FRAMES + 1) {
+      this.cues.push({ kind: 'technique', cue: 'purple-burst' });
+      this.cues.push({ kind: 'technique', cue: 'domain-finisher' });
+      for (const enemy of this.units) {
+        if (enemy.hp <= 0) continue;
+        const outDir: Facing = enemy.x === cx ? facing : facingOf(enemy.x - cx);
+        this.hitEnemy(enemy, damage * 1.15, '#e87aff', outDir * 80, 44, {
+          ...hitBase,
+          power: 'heavy',
+          ultimate: true,
+          direction: outDir,
+        });
+        if (enemy.hp > 0 || enemy.knockdown === undefined) {
+          this.knockDown(enemy, outDir, 78, 11.4);
+        }
+      }
+    }
+
+    // Reverberating full-map nuclear aftershocks across any surviving enemies.
+    if (age === 38 || age === 48) {
+      for (const enemy of this.units) {
+        if (enemy.hp <= 0) continue;
+        const outDir: Facing = enemy.x === cx ? facing : facingOf(enemy.x - cx);
+        this.hitEnemy(enemy, damage * 0.22, '#f09cff', outDir * 44, 20, {
+          ...hitBase,
+          power: 'medium',
+          periodic: true,
+          direction: outDir,
+        });
+      }
+    }
+
+    if (age >= UNLIMITED_PURPLE_TOTAL_FRAMES || cy < -999) {
+      this.unlimitedPurple = undefined;
+    }
+  }
+
   private tickTechniqueWaves(): void {
+    if (this.activeBlueOrb !== undefined && this.activeBlueOrb.visual.age >= this.activeBlueOrb.visual.life) {
+      this.activeBlueOrb = undefined;
+    }
     const blue = this.blueWave;
     if (blue !== undefined && blue.visual.age > 0) {
       const start = blue.visual.castOrigin;
@@ -1033,6 +1178,7 @@ export class Battle {
     }
     this.tickWindWave();
     this.tickFlameWave();
+    this.tickUnlimitedPurple();
   }
 
   private beginWaveContact(visual: Visual, x: number, y: number, duration: number): void {
@@ -1045,13 +1191,51 @@ export class Battle {
     const red = this.redWave;
     const head = red?.visual.waveHead;
     if (red === undefined || head === undefined || red.visual.age === 0) return;
-    const { visual, endX, damage, hitIds } = red;
+    const { visual, endX, damage, hitIds, targetBlue } = red;
     const { facing, color, enhanced } = visual;
+
+    // Mode 1: Homing 3D Red sphere streaking midair into hovering 3D Blue sphere!
+    if (targetBlue !== undefined) {
+      if (targetBlue.minFrames > 0) targetBlue.minFrames--;
+      const dx = targetBlue.x - head.x;
+      const dy = targetBlue.y - head.y;
+      const dist = Math.hypot(dx, dy);
+      const maxMove = targetBlue.minFrames > 0 ? Math.min(GOJO_RED_HOMING_SPEED, Math.max(8, dist / (targetBlue.minFrames + 1))) : GOJO_RED_HOMING_SPEED;
+      const nx = dist <= maxMove ? targetBlue.x : head.x + (dx / dist) * maxMove;
+      const ny = dist <= maxMove ? targetBlue.y : head.y + (dy / dist) * maxMove;
+      const track = {
+        x: Math.min(head.x, nx) - 46,
+        y: Math.min(head.y, ny) - 46,
+        w: Math.abs(nx - head.x) + 92,
+        h: Math.abs(ny - head.y) + 92,
+      };
+      for (const target of this.units) {
+        if (target.hp <= 0 || hitIds.has(target.id) || !intersects(track, enemyBox(target))) continue;
+        hitIds.add(target.id);
+        this.hitEnemy(target, damage * 0.4, color, 0, 18, {
+          source: 'skill',
+          power: 'medium',
+          direction: facing,
+          skillId: 'gojo-red',
+          penetrate: true,
+        });
+      }
+      head.x = nx;
+      head.y = ny;
+      if (Math.hypot(targetBlue.x - head.x, targetBlue.y - head.y) <= 28 && targetBlue.minFrames <= 0) {
+        visual.life = Math.min(visual.life, visual.age + 4);
+        delete visual.waveHead;
+        this.redWave = undefined;
+        this.launchUnlimitedPurple(targetBlue.x, targetBlue.y, facing);
+      }
+      return;
+    }
+
+    // Mode 2: Standard Full-screen piercing crimson-white repulsion shockwave.
     const nextX = toward(head.x, endX, GOJO_RED_WAVE_SPEED);
     const radius = enhanced === true ? 74 : 60;
     const track = { x: Math.min(head.x, nextX) - 24, y: head.y - radius, w: Math.abs(nextX - head.x) + 48, h: radius * 2 };
 
-    // Full-screen piercing crimson-white repulsion shockwave: blasts through EVERY enemy in its forward corridor!
     for (const target of this.units) {
       if (target.hp <= 0 || hitIds.has(target.id) || !intersects(track, enemyBox(target))) continue;
       hitIds.add(target.id);
@@ -1069,6 +1253,15 @@ export class Battle {
       if (target.hp > 0) {
         target.windDamage = { damage: damage * 0.16, direction: facing, color, next: this.state.frame + GOJO_RED_PULSE_INTERVAL, remaining: 2 };
       }
+    }
+
+    const orb = this.activeBlueOrb;
+    if (orb !== undefined && Math.abs(nextX - orb.x) <= 72) {
+      visual.life = Math.min(visual.life, visual.age + 4);
+      delete visual.waveHead;
+      this.redWave = undefined;
+      this.launchUnlimitedPurple(orb.x, orb.y, facing);
+      return;
     }
 
     head.x = nextX;
@@ -1526,6 +1719,29 @@ export class Battle {
           this.knockDown(target, field.facing, 62, 9.6);
         }
       }
+      if (global && field.age === blueCollapseFrame) {
+        const orbX = field.x;
+        const orbY = clamp(field.y - 148, 128, FLOOR - 132);
+        const chargingRed = this.state.player.pose?.skill?.id === 'gojo-red';
+        const orbVisual = this.effect(
+          {
+            x: orbX - 56,
+            y: orbY - 56,
+            w: 112,
+            h: 112,
+            kind: 'orb',
+            color: field.color,
+            facing: field.facing,
+            skillId: 'gojo-blue-orb',
+            castOrigin: { x: orbX, y: orbY },
+            enhanced: chargingRed,
+            progress: 0,
+          },
+          GOJO_BLUE_ORB_LINGER,
+        );
+        this.activeBlueOrb = { x: orbX, y: orbY, visual: orbVisual };
+        this.blueLinkUntil = Math.max(this.blueLinkUntil, this.state.frame + GOJO_BLUE_ORB_LINGER);
+      }
       field.age++;
     }
     this.fields = this.fields.filter((field) => field.age < field.life);
@@ -1612,6 +1828,7 @@ export class Battle {
   }
 
   private tryBossEvade(target: EnemyUnit, amount: number, rate: number, push: number, hit: HitDetails): boolean {
+    if (hit.unblockable === true) return false;
     const { player, cameraX } = this.state;
     const bossColor = CURSES[target.kind].color;
     const targetBox = enemyBox(target);
@@ -1885,11 +2102,14 @@ export class Battle {
     state.hazards = hazards;
     if (this.units.length > 0 || state.phase !== 'fight') return;
     if (state.config.mode === 'duel') {
+      const ultWait = this.unlimitedPurple === undefined ? 0 : Math.max(0, UNLIMITED_PURPLE_TOTAL_FRAMES - this.unlimitedPurple.age) + 6;
       if (this.pendingGate === 0) {
-        this.pendingGate = state.frame + 36;
+        this.pendingGate = state.frame + Math.max(36, ultWait);
         state.hazards = [];
         this.projectiles = [];
         this.show('决斗胜利！', 60);
+      } else if (ultWait > 0) {
+        this.pendingGate = Math.max(this.pendingGate, state.frame + ultWait);
       }
       if (state.frame >= this.pendingGate) state.phase = 'won';
       return;
@@ -1908,7 +2128,9 @@ export class Battle {
       if (this.spawnIn === 0) this.spawnWave();
       return;
     }
-    if (this.pendingGate === 0) this.pendingGate = state.frame + 33;
+    const ultWait = this.unlimitedPurple === undefined ? 0 : Math.max(0, UNLIMITED_PURPLE_TOTAL_FRAMES - this.unlimitedPurple.age) + 6;
+    if (this.pendingGate === 0) this.pendingGate = state.frame + Math.max(33, ultWait);
+    else if (ultWait > 0) this.pendingGate = Math.max(this.pendingGate, state.frame + ultWait);
     if (state.frame >= this.pendingGate) {
       state.phase = 'gate';
       this.cues.push({ kind: 'gate' });
@@ -2010,10 +2232,10 @@ export class Battle {
     this.dashFrames = 0;
     this.blueLinkUntil = 0;
     this.blueWave = undefined;
+    this.activeBlueOrb = undefined;
     this.redWave = undefined;
     this.purpleWave = undefined;
-    this.purpleFollowUp = false;
-    this.automaticPurple = false;
+    this.unlimitedPurple = undefined;
     this.mobWave = 0;
     this.pendingGate = 0;
     this.spawnIn = 36;
@@ -2469,8 +2691,6 @@ export class Battle {
         player.pose = null;
         delete player.movement;
         this.dashFrames = 0;
-        this.purpleFollowUp = false;
-        this.automaticPurple = false;
       }
     }
     if (!ignoreGuard)

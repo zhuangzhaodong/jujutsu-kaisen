@@ -1,4 +1,5 @@
 import type { PurplePalette } from './hollow-purple-particles';
+import { drawGlowingSphere3D, SPHERE_3D_BLUE, SPHERE_3D_PURPLE, SPHERE_3D_RED } from './sphere-3d';
 import { decay, disc, easeOut, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 
 export const VIOLET_PALETTE: PurplePalette = {
@@ -24,6 +25,12 @@ export const RED_PALETTE: PurplePalette = {
   dark: '#b80e24',
   haze: '#6b071800',
 };
+
+function resolveSphere3DPalette(tint: PurplePalette) {
+  if (tint === BLUE_PALETTE) return SPHERE_3D_BLUE;
+  if (tint === RED_PALETTE) return SPHERE_3D_RED;
+  return SPHERE_3D_PURPLE;
+}
 
 function drawStarGlint(c: Canvas, x: number, y: number, span: number, tilt: number, color: string): void {
   c.save();
@@ -58,98 +65,43 @@ export function drawEnergySphere(
   c.save();
   const baseAlpha = c.globalAlpha;
 
-  // 1. Deep volumetric bloom halo.
-  if (!reduced) c.globalCompositeOperation = 'lighter';
-  const bloomR = radius * (singularity ? 2.55 : 2.25);
-  const aura = c.createRadialGradient(x, y, radius * 0.25, x, y, bloomR);
-  aura.addColorStop(0, tint.lit + 'dd');
-  aura.addColorStop(0.28, tint.body + 'cc');
-  aura.addColorStop(0.56, tint.dark + '76');
-  aura.addColorStop(1, tint.haze);
-  disc(c, x, y, bloomR, bloomR, aura);
-
-  // 2. Swirling turbulent outer plasma lobes.
+  // Swirling turbulent outer plasma lobes surrounding the 3D sphere.
   if (!reduced) {
+    c.globalCompositeOperation = 'lighter';
     const lobeCount = singularity ? 4 : 3;
     for (let i = 0; i < lobeCount; i++) {
       const a = phase * (i % 2 === 0 ? 1.15 : -0.9) + (i * TAU) / lobeCount;
-      const sx = x + Math.cos(a) * radius * 0.3;
-      const sy = y + Math.sin(a) * radius * 0.26;
-      const lr = radius * (1.28 + 0.16 * Math.sin(phase * 1.4 + i));
-      const plasma = c.createRadialGradient(sx, sy, radius * 0.24, sx, sy, lr);
-      plasma.addColorStop(0, tint.lit + 'b8');
-      plasma.addColorStop(0.45, tint.body + '99');
+      const sx = x + Math.cos(a) * radius * 0.28;
+      const sy = y + Math.sin(a) * radius * 0.24;
+      const lr = radius * (1.28 + 0.15 * Math.sin(phase * 1.4 + i));
+      const plasma = c.createRadialGradient(sx, sy, radius * 0.22, sx, sy, lr);
+      plasma.addColorStop(0, tint.lit + '9a');
+      plasma.addColorStop(0.46, tint.body + '78');
       plasma.addColorStop(1, tint.haze);
-      disc(c, sx, sy, lr * 1.12, lr * 0.96, plasma);
+      disc(c, sx, sy, lr * 1.1, lr * 0.96, plasma);
     }
   }
 
-  // 3. Back gyroscopic orbital energy rings.
-  const rings = reduced ? 1 : singularity ? 3 : 2;
-  for (let i = 0; i < rings; i++) {
-    const tilt = (i === 0 ? 0.36 : i === 1 ? -0.58 : 1.05) + (reduced ? 0 : Math.sin(phase * 0.4 + i) * 0.16);
-    const rx = radius * (1.28 + i * 0.28);
-    const ry = radius * (0.34 + i * 0.08);
-    const spin = phase * (i % 2 === 0 ? 1.7 : -1.35) + i * 2.1;
-    c.save();
-    c.translate(x, y);
-    c.rotate(tilt);
-    c.globalAlpha = baseAlpha * (0.74 - i * 0.16);
-    c.strokeStyle = i === 0 ? tint.lit : tint.body;
-    c.lineWidth = (singularity ? 3.2 : 2.3) - i * 0.45;
-    c.beginPath();
-    c.ellipse(0, 0, rx, ry, 0, spin, spin + TAU * 0.78);
-    c.stroke();
-    // Bright orbital energy spark riding the ring.
-    const nx = Math.cos(spin + TAU * 0.78) * rx;
-    const ny = Math.sin(spin + TAU * 0.78) * ry;
-    disc(c, nx, ny, 3.6, 3.6, '#ffffff');
-    c.restore();
-  }
-
-  // 4. Dark singularity event-horizon silhouette (signature JJK Hollow Purple high-contrast look).
+  // Depth-sorted, perspective-projected 3D glowing sphere core & geodesic orbital rings.
   c.globalCompositeOperation = 'source-over';
   c.globalAlpha = baseAlpha;
-  if (singularity) {
-    const horizon = c.createRadialGradient(x, y, radius * 0.56, x, y, radius * 1.18);
-    horizon.addColorStop(0, '#18043000');
-    horizon.addColorStop(0.68, '#16032fe6');
-    horizon.addColorStop(0.86, tint.body + 'ee');
-    horizon.addColorStop(1, tint.haze);
-    disc(c, x, y, radius * 1.18, radius * 1.18, horizon);
-  }
+  drawGlowingSphere3D(c, {
+    x,
+    y,
+    radius,
+    phase,
+    palette: resolveSphere3DPalette(tint),
+    reduced,
+    rings: singularity ? 4 : 3,
+    sparks: singularity ? 18 : 12,
+    singularity,
+  });
 
-  // 5. Incandescent 3D-shaded core sphere with energetic wobbly contour.
-  const core = c.createRadialGradient(x - radius * 0.26, y - radius * 0.26, 1, x, y, radius * 1.02);
-  core.addColorStop(0, '#ffffff');
-  core.addColorStop(0.42, tint.center);
-  core.addColorStop(0.74, tint.lit);
-  core.addColorStop(0.94, tint.body);
-  core.addColorStop(1, tint.dark);
-  c.fillStyle = core;
-  c.beginPath();
-  for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * TAU;
-    const wobble = reduced ? 1 : 0.94 + 0.055 * Math.sin(a * 4 + phase * 1.5) + 0.042 * Math.sin(a * 7 - phase * 1.9) + (i % 4 === 0 ? 0.045 : 0);
-    const px = x + Math.cos(a) * radius * wobble;
-    const py = y + Math.sin(a) * radius * wobble;
-    if (i === 0) c.moveTo(px, py);
-    else c.lineTo(px, py);
-  }
-  c.closePath();
-  c.fill();
-
-  // 6. Crisp inner specular rim + chromatic lens star glint.
+  // Crisp chromatic lens star glint overlay.
   if (!reduced) c.globalCompositeOperation = 'lighter';
-  c.strokeStyle = '#ffffffcc';
-  c.lineWidth = Math.max(1.4, radius * 0.065);
-  c.beginPath();
-  c.arc(x, y, radius * 0.88, -Math.PI * 0.82, -Math.PI * 0.12);
-  c.stroke();
-
-  c.globalAlpha = baseAlpha * (reduced ? 0.55 : 0.9);
-  drawStarGlint(c, x, y, radius * (singularity ? 2.15 : 1.75), phase * 0.25, '#ffffffde');
-  if (!reduced) drawStarGlint(c, x, y, radius * 1.32, -phase * 0.35 + Math.PI * 0.25, tint.lit + 'b5');
+  c.globalAlpha = baseAlpha * (reduced ? 0.5 : 0.85);
+  drawStarGlint(c, x, y, radius * (singularity ? 2.05 : 1.65), phase * 0.25, '#ffffffdc');
+  if (!reduced) drawStarGlint(c, x, y, radius * 1.25, -phase * 0.35 + Math.PI * 0.25, tint.lit + 'b0');
   c.restore();
 }
 

@@ -276,7 +276,11 @@ export class BattleAudio {
         if (id === undefined) {
           this.effect(event.enemy === 'sentry' ? 'charge' : 'air', 'enemy', 0.22, 1, time);
         } else {
-          const slash = id === BOSS_TECHNIQUE.sukunaDismantle || id === BOSS_TECHNIQUE.sukunaCleave || id === BOSS_TECHNIQUE.mahitoMorph;
+          const slash =
+            id === BOSS_TECHNIQUE.sukunaDismantle ||
+            id === BOSS_TECHNIQUE.sukunaCleave ||
+            id === BOSS_TECHNIQUE.sukunaGrid ||
+            id === BOSS_TECHNIQUE.mahitoMorph;
           this.effect(slash ? 'blade' : 'energy', 'enemy', 0.49, 3, time);
         }
         return;

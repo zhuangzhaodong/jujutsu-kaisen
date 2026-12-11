@@ -24,6 +24,7 @@ export const BOSS_TECHNIQUE = {
   sukunaFire: 503,
   sukunaDomain: 504,
   sukunaMeleeCombo: 505,
+  sukunaGrid: 506,
 } as const;
 
 export type BossTechnique = (typeof BOSS_TECHNIQUE)[keyof typeof BOSS_TECHNIQUE];
@@ -40,6 +41,7 @@ export const bossSignatureNames: Partial<Record<number, string>> = {
   [BOSS_TECHNIQUE.sukunaCleave]: '捌',
   [BOSS_TECHNIQUE.sukunaFire]: '「灶」· 开',
   [BOSS_TECHNIQUE.sukunaDomain]: '领域展开 · 伏魔御厨子',
+  [BOSS_TECHNIQUE.sukunaGrid]: '巨型网格 · 解',
 };
 
 export const bossOpeningReach: Record<BossId, number> = {
@@ -96,9 +98,17 @@ const movesByPhase: Record<BossId, readonly [readonly BossTechnique[], readonly 
     [BOSS_TECHNIQUE.kenjakuGravity, BOSS_TECHNIQUE.kenjakuMelee2, BOSS_TECHNIQUE.kenjakuSpirits, BOSS_TECHNIQUE.kenjakuMelee],
   ],
   sukuna: [
-    [BOSS_TECHNIQUE.sukunaDismantle, BOSS_TECHNIQUE.sukunaMelee, BOSS_TECHNIQUE.sukunaCleave, BOSS_TECHNIQUE.sukunaMeleeCombo, BOSS_TECHNIQUE.sukunaFire],
+    [
+      BOSS_TECHNIQUE.sukunaDismantle,
+      BOSS_TECHNIQUE.sukunaMelee,
+      BOSS_TECHNIQUE.sukunaGrid,
+      BOSS_TECHNIQUE.sukunaCleave,
+      BOSS_TECHNIQUE.sukunaMeleeCombo,
+      BOSS_TECHNIQUE.sukunaFire,
+    ],
     [
       BOSS_TECHNIQUE.sukunaDomain,
+      BOSS_TECHNIQUE.sukunaGrid,
       BOSS_TECHNIQUE.sukunaMeleeCombo,
       BOSS_TECHNIQUE.sukunaDismantle,
       BOSS_TECHNIQUE.sukunaCleave,
@@ -299,6 +309,15 @@ export function bossStrikePlan(
           field(origin, 275, 240, 39, 13, hues.shrine),
         ]),
         damageScale: 0.92,
+      };
+    case BOSS_TECHNIQUE.sukunaGrid:
+      // 宿傩「巨型网格 · 解」：贯通整个屏幕高度的巨型立体交叉网格斩击墙（二阶段升级双连网格风暴！）
+      return {
+        ...attack(44, phaseTwo ? 34 : 26, 46, [
+          lane(10, phaseTwo ? 660 : 560, 290, 0, phaseTwo ? 16 : 14, hues.shrine, 'wave'),
+          ...(phaseTwo ? [lane(4, 680, 310, 15, 16, hues.cleave, 'wave')] : []),
+        ]),
+        damageScale: 1.14,
       };
   }
 }

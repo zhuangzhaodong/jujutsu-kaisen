@@ -87,7 +87,7 @@ export const HIT_FEEDBACK_TABLE: Readonly<Record<HitTier, HitFeedbackProfile>> =
   },
 };
 
-const ULTIMATE_SKILLS = new Set(['gojo-purple', 'gojo-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain']);
+const ULTIMATE_SKILLS = new Set(['gojo-purple', 'gojo-unlimited-purple', 'gojo-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain']);
 
 export function resolveHitTier(hit: Pick<BattleHit, 'power' | 'skillId' | 'ultimate' | 'crit'>): HitTier {
   if (hit.ultimate === true || (hit.power === 'heavy' && hit.skillId !== undefined && ULTIMATE_SKILLS.has(hit.skillId))) {
@@ -103,7 +103,7 @@ export function resolveHitMaterial(hit: Pick<BattleHit, 'skillId' | 'source' | '
   if (id.startsWith('yuta-') && id !== 'yuta-speech') return 'blade';
   if (id === 'gojo-domain') return 'blade';
   if (id === 'megumi-nue' || id === 'megumi-combination') return 'lightning';
-  if (id === 'gojo-red' || id === 'gojo-purple' || id === 'geto-uzumaki' || id === 'geto-charge') return 'heavy';
+  if (id === 'gojo-red' || id === 'gojo-purple' || id === 'gojo-unlimited-purple' || id === 'geto-uzumaki' || id === 'geto-charge') return 'heavy';
   if (hit.source === 'skill' || hit.source === 'summon') return 'cursed';
   return hit.power === 'heavy' ? 'heavy' : 'blade';
 }
@@ -117,6 +117,8 @@ export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit'
       return '#ff425a';
     case 'gojo-purple':
       return '#eb94ff';
+    case 'gojo-unlimited-purple':
+      return '#f09cff';
     case 'gojo-domain':
       return '#dff4ff';
     case 'megumi-nue':

@@ -65,15 +65,20 @@ function drawEdgeImpact(c: CanvasRenderingContext2D, s: PooledShockwave, ageMs: 
     c.globalAlpha = peak * 0.72;
     shard(c, 0, 0, 18, -3, 0.85, s.normal && !s.yutaNormal ? '#c4cbd8' : '#fff5ff');
   } else if (s.normal) {
-    const spread = 1 + frac * 0.72;
-    c.globalAlpha = peak * (s.yutaNormal ? 0.78 : 0.65);
+    const spread = 1 + frac * 0.86;
+    c.globalAlpha = peak * (s.yutaNormal ? 0.92 : 0.85);
     if (s.yutaNormal) {
-      shard(c, -1, 1, 42 * spread, -8 * spread, 0.28, '#1a2030');
-      shard(c, 0, 0, 38 * spread, -7 * spread, 0.14, '#f8fbff');
+      shard(c, -2, 2, 62 * spread, -12 * spread, 0.34, '#0c101c');
+      shard(c, 0, 0, 58 * spread, -11 * spread, 0.2, '#ffffff');
+      shard(c, 2, -2, 34 * spread, 16 * spread, 0.16, '#dbe7f8');
     } else {
-      shard(c, -1, 2, 34 * spread, -8 * spread, 0.48, '#0c0d14');
-      shard(c, -2, 2, 26 * spread, -6 * spread, 0.24, s.color);
-      shard(c, 0, 0, 18 * spread, -4 * spread, 0.16, '#cfd6e2');
+      shard(c, -2, 3, 56 * spread, -12 * spread, 0.56, '#07090f');
+      shard(c, -2, 2, 44 * spread, -9 * spread, 0.3, s.color);
+      shard(c, 0, 0, 36 * spread, -7 * spread, 0.2, '#f0f5ff');
+      shard(c, 2, -1, 24 * spread, 18 * spread, 0.18, s.color);
+    }
+    if (s.size >= 1.05) {
+      drawCrossStarburst(c, 0, 0, 44 * spread, 28 * spread, 4.5 * peak, s.color, '#ffffff', s.direction * 0.22, peak * 0.88, false);
     }
   } else {
     const spread = 1 + frac * 0.92;
@@ -154,8 +159,8 @@ export class HitParticlePool {
       shock.x = hit.x;
       shock.y = hit.y;
       shock.ageMs = 0;
-      shock.lifeMs = hit.skillId === 'gojo-red' ? 255 : isNormal ? 140 : 190;
-      shock.size = isNormal ? profile.size * 0.78 : profile.size;
+      shock.lifeMs = hit.skillId === 'gojo-red' ? 255 : isNormal ? 175 : 190;
+      shock.size = isNormal ? profile.size * 1.12 : profile.size;
       shock.color = color;
       shock.direction = hit.direction;
       shock.reduced = reduced;
@@ -182,7 +187,7 @@ export class HitParticlePool {
       num.size = profile.size;
     }
 
-    const scaled = isNormal ? Math.max(7, Math.round(profile.particleCount * 0.55)) : profile.particleCount;
+    const scaled = isNormal ? Math.max(12, Math.round(profile.particleCount * 0.9)) : profile.particleCount;
     const baseCount = reduced ? Math.max(6, Math.round(scaled * 0.35)) : hit.periodic === true ? 10 : scaled;
     const count = this.activeSparks > 130 ? Math.max(6, Math.round(baseCount * 0.5)) : baseCount;
     const coneHalf = material === 'blade' ? 0.85 : material === 'heavy' ? 1.35 : 1.1;
@@ -198,17 +203,17 @@ export class HitParticlePool {
       spark.y = hit.y + (Math.random() - 0.5) * 8;
       spark.vx = Math.cos(spread) * speed * hit.direction;
       spark.vy = Math.sin(spread) * speed - (65 + Math.random() * 55);
-      spark.size = material === 'heavy' ? 2.1 + Math.random() * 3.4 : isNormal ? 1.0 + Math.random() * 1.8 : 1.3 + Math.random() * 2.5;
+      spark.size = material === 'heavy' ? 2.1 + Math.random() * 3.4 : isNormal ? 1.4 + Math.random() * 2.2 : 1.3 + Math.random() * 2.5;
       spark.ageMs = 0;
-      spark.lifeMs = isNormal ? 160 + Math.random() * 200 : 200 + Math.random() * 300;
+      spark.lifeMs = isNormal ? 190 + Math.random() * 230 : 200 + Math.random() * 300;
       spark.material = material;
       spark.color = isNormal
         ? isYutaNormal
           ? i % 2 === 0
-            ? '#f8fbff'
+            ? '#ffffff'
             : '#c6d2e2'
           : i % 3 === 0
-            ? '#9aa3b4'
+            ? '#dce4f0'
             : '#141720'
         : i % 3 === 0
           ? '#ffffff'

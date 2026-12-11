@@ -172,4 +172,5 @@ export const bossLines: Partial<Record<number, VoiceCue>> = {
   [BOSS_TECHNIQUE.kenjakuGravity]: 'kenjaku',
   [BOSS_TECHNIQUE.sukunaFire]: 'sukunaFire',
   [BOSS_TECHNIQUE.sukunaDomain]: 'sukuna',
+  [BOSS_TECHNIQUE.sukunaGrid]: 'sukuna',
 };

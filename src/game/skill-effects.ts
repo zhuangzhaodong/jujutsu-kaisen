@@ -9,11 +9,16 @@ import { drawMegumiBackdrop, drawMegumiRelease, drawMegumiSummonStrike, drawMegu
 import { drawCompanionSheet, drawFieldSheet } from './skill-sheet-layout';
 import { decay, disc, easeOut, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 import type { Effect, Player } from './types';
+import { drawHoveringBlueOrb, drawUnlimitedPurpleBackdrop, drawUnlimitedPurpleWorld } from './unlimited-purple-vfx';
 import { drawYutaBackdrop, drawYutaRelease, drawYutaSummonStrike, drawYutaWindup } from './yuta-effects';
 
 export function drawSkillBackdrop(c: Canvas, effects: readonly Effect[], camera: number, width: number, height: number, reduced: boolean): void {
   for (const fx of effects) {
     if (fx.kind === 'summon' || fx.skillId === undefined) continue;
+    if (fx.skillId === 'gojo-unlimited-purple') {
+      drawUnlimitedPurpleBackdrop(c, fx, camera, width, height, reduced);
+      continue;
+    }
     if (isLimitlessSkill(fx.skillId)) {
       if (fx.skillId === 'gojo-domain') drawGojoDomainBackdrop(c, fx, camera, width, height, reduced);
       else if (fx.skillId === 'gojo-purple' && fx.waveGround !== undefined) drawHollowFireBackdrop(c, fx, reduced);
@@ -104,6 +109,14 @@ export function drawSummonAura(c: Canvas, fx: Effect, x: number, base: number, r
 }
 
 export function drawSkillEffect(c: Canvas, fx: Effect, reduced: boolean): boolean {
+  if (fx.skillId === 'gojo-blue-orb') {
+    drawHoveringBlueOrb(c, fx, reduced);
+    return true;
+  }
+  if (fx.skillId === 'gojo-unlimited-purple') {
+    drawUnlimitedPurpleWorld(c, fx, reduced);
+    return true;
+  }
   if (drawLimitlessRelease(c, fx, reduced)) return true;
   if (fx.kind === 'summon') return false;
   const t = unit(fx.progress);
