@@ -3,7 +3,7 @@ import { isLimitlessSkill, type LimitlessSkill } from './limitless-origin';
 import { drawCrossStarburst, drawShockRing3D } from './limitless-sakuga';
 import { hitColorFor, resolveHitMaterial, type HitFeedbackProfile, type HitMaterial } from './hit-feel-config';
 import { shard } from './technique-brush';
-import type { BattleHit, Enemy, Facing } from './types';
+import type { BattleHit, Enemy, Facing, HeroId } from './types';
 
 interface PooledSpark {
   active: boolean;
@@ -29,7 +29,7 @@ interface PooledShockwave {
   direction: Facing;
   reduced: boolean;
   normal: boolean;
-  yutaNormal: boolean;
+  heroId: HeroId | undefined;
   material: HitMaterial;
   limitless: LimitlessSkill | undefined;
   targetId: number | undefined;
@@ -54,57 +54,112 @@ const SHOCK_POOL_SIZE = 24;
 const NUMBER_POOL_SIZE = 36;
 const GRAVITY_PX_S2 = 520;
 
+function drawHeroNormalImpact(c: CanvasRenderingContext2D, s: PooledShockwave, frac: number, peak: number): void {
+  const spread = 1 + frac * 0.78;
+  const hero = s.heroId ?? 'gojo';
+
+  if (hero === 'yuta') {
+    // 乙骨忧太：缓褪纯白冰银居合刀闪 + 淡桃粉过咒残光（无圆圈）
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = peak * 0.72;
+    const bloom = c.createRadialGradient(0, 0, 1, 0, 0, 32 * spread);
+    bloom.addColorStop(0, '#ffffff');
+    bloom.addColorStop(0.45, '#ffadd888');
+    bloom.addColorStop(1, '#ff7ec400');
+    c.fillStyle = bloom;
+    c.beginPath();
+    c.arc(0, 0, 32 * spread, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+
+    c.globalAlpha = peak * 0.96;
+    shard(c, -28 * spread, 16 * spread, 80 * spread, -36 * spread, 0.24, '#140a1ed8');
+    shard(c, -26 * spread, 15 * spread, 76 * spread, -34 * spread, 0.14, '#ffffff');
+    shard(c, -12 * spread, -14 * spread, 42 * spread, 30 * spread, 0.13, '#ffb0d8');
+    drawCrossStarburst(c, 0, 0, 50 * spread, 18 * spread, 4.4 * peak, '#ff98cc', '#ffffff', -0.42, peak * 0.9, false);
+    return;
+  }
+
+  if (hero === 'megumi') {
+    // 伏黑惠：浓墨黑影撕裂 + 冷碧银墨飞溅（鲜明水墨影绘风，无圆圈）
+    c.globalAlpha = peak * 0.95;
+    shard(c, -18 * spread, 12 * spread, 64 * spread, -22 * spread, 0.42, '#06080ff0');
+    shard(c, -10 * spread, -10 * spread, 48 * spread, 24 * spread, 0.34, '#0c121ee8');
+    shard(c, -14 * spread, 9 * spread, 56 * spread, -19 * spread, 0.16, '#56d8c8');
+    shard(c, 4, -4, 34 * spread, -10 * spread, 0.12, '#e8faf8');
+    // Scattered sumi-e ink droplets bursting outward on impact.
+    c.fillStyle = '#070b12';
+    c.beginPath();
+    c.arc(24 * spread, -18 * spread, 4.2 * peak, 0, Math.PI * 2);
+    c.arc(32 * spread, 10 * spread, 3.2 * peak, 0, Math.PI * 2);
+    c.arc(-14 * spread, -16 * spread, 2.8 * peak, 0, Math.PI * 2);
+    c.fill();
+    return;
+  }
+
+  if (hero === 'geto') {
+    // 夏油杰：特级咒具·游云赤金暗紫重击爆裂闪（无圆圈）
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = peak * 0.82;
+    const bloom = c.createRadialGradient(0, 0, 1, 0, 0, 36 * spread);
+    bloom.addColorStop(0, '#fff2cf');
+    bloom.addColorStop(0.38, '#ff5c5eb8');
+    bloom.addColorStop(0.75, '#8c2cff55');
+    bloom.addColorStop(1, '#260a3800');
+    c.fillStyle = bloom;
+    c.beginPath();
+    c.arc(0, 0, 36 * spread, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+
+    c.globalAlpha = peak * 0.96;
+    shard(c, -14 * spread, 6, 62 * spread, -14 * spread, 0.42, '#1c0824eb');
+    shard(c, -6, 2, 54 * spread, -12 * spread, 0.24, '#ff4856');
+    shard(c, 0, 0, 46 * spread, -9 * spread, 0.16, '#ffd884');
+    shard(c, 2, -2, 34 * spread, 22 * spread, 0.16, '#d67eff');
+    drawCrossStarburst(c, 0, 0, 48 * spread, 32 * spread, 5.5 * peak, '#ff525e', '#ffe49e', 0.22, peak * 0.92, false);
+    return;
+  }
+
+  // 五条悟：青白无下限空震裂闪（缓褪冰蓝纯白空间折光，无圆圈）
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = peak * 0.84;
+  const bloom = c.createRadialGradient(0, 0, 1, 0, 0, 36 * spread);
+  bloom.addColorStop(0, '#ffffff');
+  bloom.addColorStop(0.42, '#78dcffaa');
+  bloom.addColorStop(0.78, '#2878ff44');
+  bloom.addColorStop(1, '#1438ff00');
+  c.fillStyle = bloom;
+  c.beginPath();
+  c.arc(0, 0, 36 * spread, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+
+  c.globalAlpha = peak * 0.96;
+  shard(c, -4, 2, 54 * spread, -11 * spread, 0.34, '#0c1a38cc');
+  shard(c, 0, 0, 52 * spread, -10 * spread, 0.2, '#8ce8ff');
+  shard(c, 0, 0, 40 * spread, -7 * spread, 0.13, '#ffffff');
+  shard(c, 0, 0, 34 * spread, 20 * spread, 0.15, '#54b8ff');
+  drawCrossStarburst(c, 0, 0, 54 * spread, 32 * spread, 5.8 * peak, '#3ea8ff', '#eefaff', 0.12, peak * 0.95, false);
+}
+
 function drawEdgeImpact(c: CanvasRenderingContext2D, s: PooledShockwave, ageMs: number): void {
-  const duration = s.normal ? 115 : 82;
+  // Normal impacts linger slower (~225ms) so every character's signature strike reads cleanly.
+  const duration = s.normal ? 225 : 88;
   const frac = ageMs / duration;
   if (frac >= 1) return;
-  const peak = (1 - frac) ** 1.75;
+  const peak = s.normal ? (1 - frac) ** 1.15 : (1 - frac) ** 1.75;
   c.save();
   c.translate(s.x, s.y);
   c.scale(s.direction * s.size, s.size);
   if (s.reduced) {
-    c.globalAlpha = peak * 0.85;
-    shard(c, 0, 0, 24, -4, 0.72, '#ffffff');
-    if (s.normal) {
-      c.fillStyle = '#ffffff';
-      c.beginPath();
-      c.arc(0, 0, 9 * peak, 0, Math.PI * 2);
-      c.fill();
-    }
+    c.globalAlpha = peak * 0.82;
+    shard(c, 0, 0, 26, -4, 0.65, s.color);
   } else if (s.normal) {
-    const spread = 1 + frac * 0.92;
-    // Crisp radial pure-white impact flash core on contact!
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = peak * 0.92;
-    const flashR = (s.yutaNormal ? 30 : 36) * (0.75 + frac * 0.45);
-    const core = c.createRadialGradient(0, 0, 1, 0, 0, flashR);
-    core.addColorStop(0, '#ffffff');
-    core.addColorStop(0.36, '#f6faffeb');
-    core.addColorStop(0.72, '#c8dcff55');
-    core.addColorStop(1, '#ffffff00');
-    c.fillStyle = core;
-    c.beginPath();
-    c.arc(0, 0, flashR, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
-
-    if (s.yutaNormal) {
-      // Razor-sharp pure-white katana cut flash across the contact point!
-      c.globalAlpha = peak * 0.98;
-      shard(c, -26 * spread, 16 * spread, 74 * spread, -34 * spread, 0.24, '#0c101ed8');
-      shard(c, -24 * spread, 15 * spread, 70 * spread, -32 * spread, 0.14, '#ffffff');
-      shard(c, -10 * spread, -16 * spread, 38 * spread, 34 * spread, 0.12, '#eaf2ff');
-      drawCrossStarburst(c, 0, 0, 48 * spread, 20 * spread, 4.6 * peak, '#cfe2ff', '#ffffff', -0.42, peak * 0.96, false);
-    } else {
-      // Heavy anime fist/martial white starburst flash + directional shock spikes!
-      c.globalAlpha = peak * 0.98;
-      shard(c, -4, 2, 54 * spread, -10 * spread, 0.36, '#0a0d18cc');
-      shard(c, 0, 0, 52 * spread, -9 * spread, 0.2, '#ffffff');
-      shard(c, 0, 0, 36 * spread, 22 * spread, 0.16, '#f0f6ff');
-      shard(c, 0, 0, -28 * spread, -16 * spread, 0.15, '#e8f1ff');
-      drawCrossStarburst(c, 0, 0, 52 * spread, 34 * spread, 6 * peak, '#dceaff', '#ffffff', 0.14, peak * 0.98, false);
-    }
+    drawHeroNormalImpact(c, s, frac, peak);
   } else {
     const spread = 1 + frac * 0.92;
     c.globalAlpha = peak * 0.94;
@@ -121,9 +176,23 @@ function drawEdgeImpact(c: CanvasRenderingContext2D, s: PooledShockwave, ageMs: 
   c.restore();
 }
 
+function normalSparkColor(heroId: HeroId | undefined, i: number): string {
+  switch (heroId) {
+    case 'megumi':
+      return i % 3 === 0 ? '#5ad8c8' : i % 3 === 1 ? '#0a0e18' : '#d6f0ee';
+    case 'geto':
+      return i % 3 === 0 ? '#ffd884' : i % 3 === 1 ? '#ff505c' : '#c068ff';
+    case 'yuta':
+      return i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ff9ed0' : '#d2eaff';
+    case 'gojo':
+    case undefined:
+      return i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#7ee0ff' : '#3d98ff';
+  }
+}
+
 /**
  * Zero-allocation pre-allocated object pools for directional hit sparks,
- * expanding impact shockwave sprites, and batch-rendered floating damage numbers.
+ * impact flashes, and batch-rendered floating damage numbers.
  */
 export class HitParticlePool {
   private readonly sparks: PooledSpark[] = Array.from({ length: SPARK_POOL_SIZE }, () => ({
@@ -149,7 +218,7 @@ export class HitParticlePool {
     direction: 1,
     reduced: false,
     normal: false,
-    yutaNormal: false,
+    heroId: undefined,
     material: 'blade',
     limitless: undefined,
     targetId: undefined,
@@ -176,7 +245,6 @@ export class HitParticlePool {
     const color = hitColorFor(hit);
     const material = resolveHitMaterial(hit);
     const isNormal = hit.source === 'normal' && hit.crit !== true;
-    const isYutaNormal = isNormal && hit.heroId === 'yuta';
     const shock = this.shocks[this.shockCursor];
     this.shockCursor = (this.shockCursor + 1) % SHOCK_POOL_SIZE;
     if (shock !== undefined) {
@@ -184,13 +252,13 @@ export class HitParticlePool {
       shock.x = hit.x;
       shock.y = hit.y;
       shock.ageMs = 0;
-      shock.lifeMs = hit.skillId === 'gojo-red' ? 255 : isNormal ? 195 : 190;
-      shock.size = isNormal ? profile.size * 1.18 : profile.size;
-      shock.color = isNormal ? '#ffffff' : color;
+      shock.lifeMs = hit.skillId === 'gojo-red' ? 255 : isNormal ? 235 : 190;
+      shock.size = isNormal ? profile.size * 1.14 : profile.size;
+      shock.color = color;
       shock.direction = hit.direction;
       shock.reduced = reduced;
       shock.normal = isNormal;
-      shock.yutaNormal = isYutaNormal;
+      shock.heroId = hit.heroId;
       shock.material = material;
       shock.limitless = hit.periodic !== true && isLimitlessSkill(hit.skillId) ? hit.skillId : undefined;
       shock.targetId = hit.targetId;
@@ -206,13 +274,13 @@ export class HitParticlePool {
       num.ageMs = 0;
       num.lifeMs = hit.power === 'heavy' || hit.crit === true ? 560 : 460;
       num.amount = hit.amount;
-      num.color = isNormal ? '#ffffff' : color;
+      num.color = color;
       num.heavy = hit.power === 'heavy' || hit.ultimate === true;
       num.crit = hit.crit === true;
       num.size = profile.size;
     }
 
-    const scaled = isNormal ? Math.max(16, Math.round(profile.particleCount * 0.95)) : profile.particleCount;
+    const scaled = isNormal ? Math.max(14, Math.round(profile.particleCount * 0.85)) : profile.particleCount;
     const baseCount = reduced ? Math.max(6, Math.round(scaled * 0.35)) : hit.periodic === true ? 10 : scaled;
     const count = this.activeSparks > 130 ? Math.max(6, Math.round(baseCount * 0.5)) : baseCount;
     const coneHalf = material === 'blade' ? 0.85 : material === 'heavy' ? 1.35 : 1.1;
@@ -221,7 +289,7 @@ export class HitParticlePool {
       this.sparkCursor = (this.sparkCursor + 1) % SPARK_POOL_SIZE;
       if (spark === undefined) continue;
       const spread = (Math.random() * 2 - 1) * coneHalf;
-      const speed = (105 + Math.random() * 320) * profile.size;
+      const speed = (95 + Math.random() * 280) * profile.size;
       if (!spark.active) this.activeSparks++;
       spark.active = true;
       spark.x = hit.x + (Math.random() - 0.5) * 6;
@@ -230,19 +298,9 @@ export class HitParticlePool {
       spark.vy = Math.sin(spread) * speed - (65 + Math.random() * 55);
       spark.size = material === 'heavy' ? 2.1 + Math.random() * 3.4 : isNormal ? 1.6 + Math.random() * 2.4 : 1.3 + Math.random() * 2.5;
       spark.ageMs = 0;
-      spark.lifeMs = isNormal ? 185 + Math.random() * 225 : 200 + Math.random() * 300;
+      spark.lifeMs = isNormal ? 240 + Math.random() * 230 : 200 + Math.random() * 300;
       spark.material = material;
-      spark.color = isNormal
-        ? i % 3 === 0
-          ? '#ffffff'
-          : i % 3 === 1
-            ? '#e8f1ff'
-            : '#c6d4e8'
-        : i % 3 === 0
-          ? '#ffffff'
-          : i % 5 === 0 && material === 'cursed'
-            ? '#140c24'
-            : color;
+      spark.color = isNormal ? normalSparkColor(hit.heroId, i) : i % 3 === 0 ? '#ffffff' : i % 5 === 0 && material === 'cursed' ? '#140c24' : color;
     }
   }
 
@@ -300,16 +358,19 @@ export class HitParticlePool {
         drawLimitlessContact(c, shock.limitless, shock.x, shock.y, shock.ageMs, shock.size, shock.direction, shock.reduced, shock.targetId, enemies);
       } else {
         drawEdgeImpact(c, shock, shock.ageMs);
-        const ringFrac = shock.ageMs / 165;
-        if (ringFrac < 1) {
-          const r = (10 + 48 * (1 - (1 - ringFrac) ** 2.2)) * shock.size;
-          const alpha = (1 - ringFrac) ** 1.85 * (shock.reduced ? 0.62 : 0.92);
-          drawShockRing3D(c, shock.x, shock.y, r * 0.72, r, shock.direction * 0.36, shock.color, '#ffffff', 2.8 * (1 - ringFrac) + 0.6, alpha);
+        // Never draw layered concentric rings on normal attacks; keep rings strictly for heavy skills.
+        if (!shock.normal) {
+          const ringFrac = shock.ageMs / 165;
+          if (ringFrac < 1) {
+            const r = (10 + 48 * (1 - (1 - ringFrac) ** 2.2)) * shock.size;
+            const alpha = (1 - ringFrac) ** 1.85 * (shock.reduced ? 0.62 : 0.92);
+            drawShockRing3D(c, shock.x, shock.y, r * 0.72, r, shock.direction * 0.36, shock.color, '#ffffff', 2.8 * (1 - ringFrac) + 0.6, alpha);
+          }
         }
       }
     }
 
-    // Batch-render pooled floating damage numbers (shared align/stroke setup).
+    // Batch-render pooled floating damage numbers.
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.strokeStyle = '#120d1c';
@@ -320,7 +381,6 @@ export class HitParticlePool {
       const easeUp = 1 - (1 - Math.min(1, t * 1.35)) ** 2.4;
       const x = num.x + num.driftX * t;
       const y = num.y - 30 * easeUp;
-      // Scale punch: heavy/crit pops 1.3 -> 1.0 cleanly in first 120ms!
       const punch = num.heavy || num.crit ? 1 + 0.32 * Math.max(0, 1 - num.ageMs / 120) ** 2 : 1 + 0.14 * Math.max(0, 1 - num.ageMs / 90);
       const px = Math.round((num.crit ? 19 : num.heavy ? 18 : 15) * Math.min(1.22, num.size) * punch);
       c.globalAlpha = Math.min(1, (1 - t) * 2.5);

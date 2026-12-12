@@ -7,12 +7,16 @@ import {
   CircleDot,
   Crosshair,
   Diamond,
+  Flame,
+  Ghost,
   HandFist,
   Maximize,
   MoveRight,
   Orbit,
   Pause,
   PawPrint,
+  Skull,
+  Snowflake,
   Sparkles,
   Swords,
   Target,
@@ -46,7 +50,17 @@ const skillIcons: Record<SkillKind, ActionIcon> = {
   speech: AudioLines,
   heal: Circle,
 };
-const domainIcons: Partial<Record<string, ActionIcon>> = { 'gojo-domain': Maximize, 'megumi-domain': Maximize, 'yuta-domain': Maximize };
+const domainIcons: Partial<Record<string, ActionIcon>> = {
+  'gojo-domain': Maximize,
+  'megumi-domain': Maximize,
+  'yuta-domain': Crosshair,
+  'yuta-rika': Ghost,
+  'yuta-ice': Snowflake,
+  'geto-playful-cloud': Swords,
+  'geto-dragon': Flame,
+  'geto-parade': Skull,
+  'geto-uzumaki': Orbit,
+};
 
 interface BattleInterfaceProps {
   canvas: RefObject<HTMLCanvasElement>;

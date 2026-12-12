@@ -156,6 +156,7 @@ export const heroLines: Partial<Record<string, VoiceCue>> = {
   'megumi-domain': 'megumi',
   'geto-uzumaki': 'geto',
   'yuta-speech': 'yuta',
+  'yuta-domain': 'yuta',
 };
 
 export const limitlessReleaseSounds: Record<LimitlessSkill, { cue: EffectCue; volume: number }> = {

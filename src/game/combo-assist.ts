@@ -36,7 +36,6 @@ export class ComboAssist {
       });
       if (targets.length === 0) continue;
       if (skill.kind === 'heal' && hp > maxHp * 0.72) continue;
-      if (skill.id === 'geto-absorb' && !state.effects.some((effect) => effect.kind === 'summon' && effect.summon === 'spirit')) continue;
       if (skill.id === 'gojo-domain' && hp > maxHp * 0.4 && targets.length < 3) continue;
       return action;
     }

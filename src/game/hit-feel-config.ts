@@ -101,10 +101,20 @@ export function resolveHitMaterial(hit: Pick<BattleHit, 'skillId' | 'source' | '
   const id = hit.skillId ?? '';
   if (!hit.outgoing) return 'blood';
   if (hit.source === 'normal') return hit.heroId === 'yuta' ? 'blade' : 'fist';
-  if (id.startsWith('yuta-') && id !== 'yuta-speech') return 'blade';
-  if (id === 'gojo-domain') return 'blade';
+  if (id === 'yuta-ice' || id === 'gojo-domain') return 'blade';
   if (id === 'megumi-nue' || id === 'megumi-combination') return 'lightning';
-  if (id === 'gojo-red' || id === 'gojo-purple' || id === 'gojo-unlimited-purple' || id === 'geto-uzumaki' || id === 'geto-charge') return 'heavy';
+  if (
+    id === 'gojo-red' ||
+    id === 'gojo-purple' ||
+    id === 'gojo-unlimited-purple' ||
+    id === 'geto-uzumaki' ||
+    id === 'geto-playful-cloud' ||
+    id === 'geto-dragon' ||
+    id === 'yuta-rika' ||
+    id === 'yuta-domain'
+  ) {
+    return 'heavy';
+  }
   if (hit.source === 'skill' || hit.source === 'summon') return 'cursed';
   return hit.power === 'heavy' ? 'heavy' : 'fist';
 }
@@ -130,29 +140,30 @@ export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit'
       return '#8ce0d4';
     case 'megumi-combination':
       return '#f04258';
-    case 'megumi-elephant':
-      return '#84e8ff';
-    case 'megumi-toad':
-      return '#e694a4';
-    case 'megumi-serpent':
-    case 'megumi-rabbits':
-      return '#b8ece4';
-    case 'geto-scout':
-    case 'geto-charge':
-      return '#df98ff';
+    case 'geto-playful-cloud':
+      return '#ff5e68';
+    case 'geto-dragon':
+      return '#a8f0ff';
+    case 'geto-parade':
+      return '#c47cff';
     case 'geto-uzumaki':
       return '#ffd282';
-    case 'yuta-sweep':
-      return '#b4f0ff';
-    case 'yuta-dash':
-      return '#ff96c2';
+    case 'yuta-rika':
+      return '#e87aff';
+    case 'yuta-ice':
+      return '#98eeff';
     case 'yuta-speech':
-      return '#ff84d8';
+      return '#ff78d4';
     case 'yuta-domain':
-      return '#ffcce8';
+      return '#ffa8dc';
     default:
       if (!hit.outgoing) return '#ff6b8b';
-      if (hit.source === 'normal') return hit.heroId === 'yuta' ? '#ffffff' : '#f2f6ff';
+      if (hit.source === 'normal') {
+        if (hit.heroId === 'gojo') return '#8ce4ff';
+        if (hit.heroId === 'megumi') return '#54d4c4';
+        if (hit.heroId === 'geto') return '#ff6a64';
+        return '#ffffff';
+      }
       return '#ffd6a9';
   }
 }

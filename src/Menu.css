@@ -18,6 +18,13 @@
   object-fit: cover;
   object-position: 57% center;
 }
+.briefing-fx {
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+.briefing-fx.ready {
+  opacity: 1;
+}
 .briefing::before {
   content: '';
   z-index: -1;

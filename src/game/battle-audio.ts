@@ -248,13 +248,13 @@ export class BattleAudio {
         } else if (isLimitlessSkill(skill.id)) {
           const { cue, volume } = limitlessReleaseSounds[skill.id];
           this.effect(cue, 'technique', volume, 3, time);
-        } else if (skill.kind === 'sweep' || skill.kind === 'dash' || skill.id === 'yuta-domain') {
+        } else if (skill.kind === 'sweep' || skill.kind === 'dash') {
           this.effect('blade', 'motion', 0.44, 3, time, pitchJitter());
         } else if (skill.kind === 'heal') {
           this.effect('pickup', 'item', 0.36, 1, time);
         } else {
           const strong = skill.kind === 'beam' || event.pose.action === 'skill4';
-          this.effect(skill.kind === 'guard' ? 'guard' : 'energy', 'technique', strong ? 0.48 : 0.35, strong ? 3 : 2, time);
+          this.effect(skill.kind === 'guard' ? 'guard' : 'energy', 'technique', strong ? 0.5 : 0.36, strong ? 3 : 2, time);
         }
         return;
       }
@@ -281,6 +281,18 @@ export class BattleAudio {
           this.speak(cue, { entrance: true }, state.frame + 135, state.frame, time, {
             track: event.side,
             volume: event.side === 'boss' ? 0.86 : 0.78,
+            durationMs: 240,
+          });
+        }
+        return;
+      }
+      case 'bossTaunt': {
+        if (state.phase === 'lost' || this.voiceTracks.has('boss')) return;
+        const cue: VoiceCue | undefined = (bossEntranceVoices as Partial<Record<string, VoiceCue>>)[event.bossId];
+        if (cue !== undefined) {
+          this.speak(cue, { entrance: true }, state.frame + 96, state.frame, time, {
+            track: 'boss',
+            volume: 0.82,
             durationMs: 240,
           });
         }

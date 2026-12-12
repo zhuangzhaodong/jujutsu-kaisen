@@ -30,7 +30,6 @@ export function drawSkillBackdrop(c: Canvas, effects: readonly Effect[], camera:
     }
     if (fx.skillId === 'yuta-domain') {
       drawYutaBackdrop(c, fx, camera, width, height, reduced);
-      drawFieldSheet(c, fx, reduced);
       continue;
     }
     drawFieldSheet(c, fx, reduced);
@@ -92,19 +91,30 @@ export function drawSummonAura(c: Canvas, fx: Effect, x: number, base: number, r
     return;
   }
 
-  const width = (isRika ? 46 : isCurse ? 34 : isDog ? 54 : 44) * (vanish > 0 ? 1.15 - vanish * 0.72 : 1);
+  const width = (isRika ? 42 : isCurse ? 34 : isDog ? 54 : 44) * (vanish > 0 ? 1.15 - vanish * 0.72 : 1);
   c.save();
   c.globalAlpha *= vanish > 0 ? Math.max(0.08, vanishFade * 1.15) : 1;
-  disc(c, x, base + 2, width, 8 * pulse * (vanish > 0 ? 0.5 + 0.5 * vanishFade : 1), isRika ? '#4f2548b4' : isMegumi ? '#030508dc' : '#0b061cd8');
+  disc(
+    c,
+    x,
+    base + 2,
+    width,
+    (isRika ? 6.5 : 8) * pulse * (vanish > 0 ? 0.5 + 0.5 * vanishFade : 1),
+    isRika ? '#280a34c4' : isMegumi ? '#030508dc' : '#0b061cd8',
+  );
   c.restore();
   drawSummonEntrance(c, fx, x, base, reduced);
   if (isMegumi) return;
   if (drawCompanionSheet(c, fx, x, base, reduced)) return;
   if (!reduced) {
-    const aura = c.createRadialGradient(x, base - 24, 4, x, base - 24, 54);
-    aura.addColorStop(0, isRika ? '#ff8cc472' : '#b85cff66');
+    c.save();
+    c.globalAlpha *= vanishFade;
+    const aura = c.createRadialGradient(x, base - 46, 6, x, base - 46, isRika ? 64 : 52);
+    aura.addColorStop(0, isRika ? '#d458ff44' : '#b85cff54');
+    aura.addColorStop(0.6, isRika ? '#ff6ec026' : '#581a9626');
     aura.addColorStop(1, 'transparent');
-    disc(c, x, base - 24, 54, 54, aura);
+    disc(c, x, base - 46, isRika ? 64 : 52, isRika ? 64 : 52, aura);
+    c.restore();
   }
 }
 
@@ -134,11 +144,11 @@ export function drawSkillEffect(c: Canvas, fx: Effect, reduced: boolean): boolea
     drawMegumiRelease(c, fx, reduced);
     return true;
   }
-  if (id === 'geto-charge' || id === 'geto-absorb' || id === 'geto-uzumaki') {
+  if (id === 'geto-playful-cloud' || id === 'geto-dragon' || id === 'geto-parade' || id === 'geto-uzumaki') {
     drawGetoRelease(c, fx, reduced);
     return true;
   }
-  if (id === 'yuta-sweep' || id === 'yuta-dash' || id === 'yuta-speech' || id === 'yuta-domain') {
+  if (id === 'yuta-rika' || id === 'yuta-ice' || id === 'yuta-speech' || id === 'yuta-domain') {
     drawYutaRelease(c, fx, reduced);
     return true;
   }

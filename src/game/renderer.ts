@@ -7,6 +7,7 @@ import { GOJO_DOMAIN_BLITZ_END, GOJO_DOMAIN_BLITZ_START } from './gojo-domain-fi
 import { CURSES, HEROES, STAGES } from './data';
 import { drawBossSprite, isBossSprite, preloadBossSprites } from './boss-sprites';
 import { drawBossCutin } from './boss-cutin';
+import { drawBossTaunt } from './boss-taunts';
 import { drawEntranceCutin, preloadEntrancePortraits } from './entrance-cutin';
 import { BossGaits } from './boss-gait';
 import { ActorFlash, type CombatFeedback } from './combat-feedback';
@@ -2145,6 +2146,7 @@ export class Renderer {
       if (summon === 'dogs') return ['dogs', 'dogs-white'];
       return summon === undefined ? [] : [summon];
     });
+    if (heroId === 'yuta' && !summons.includes('rika')) summons.push('rika');
     const bossList: EnemyKind[] = stageId === undefined || endless ? enemies : duelBoss !== undefined ? [duelBoss] : [STAGES[stageId].boss];
     const entranceBosses = bossList.filter((kind): kind is Extract<EnemyKind, 'sukuna' | 'mahito' | 'hanami' | 'kenjaku' | 'calamity'> => isBossSprite(kind));
     await Promise.all([
@@ -2277,6 +2279,7 @@ export class Renderer {
     c.restore();
     drawLimitlessScreenOverlay(c, state, camera, W, H, reducedMotion);
     drawHeroScreenOverlay(c, state, camera, W, H, reducedMotion);
+    drawBossTaunt(c, state, camera, W, reducedMotion);
     drawBossCutin(c, state, reducedMotion);
     drawEntranceCutin(c, state, W, reducedMotion);
   }

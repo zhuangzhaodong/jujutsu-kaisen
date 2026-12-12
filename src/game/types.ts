@@ -186,11 +186,21 @@ export type BattleSoundEvent =
   | { kind: 'technique'; cue: TechniqueSoundCue }
   | { kind: 'enemyWarning' | 'enemyRelease'; enemy: EnemyKind; enemyId: number; technique: number | undefined; warningFrames: number }
   | { kind: 'entrance'; side: 'hero' | 'boss'; actorId: HeroId | BossId }
+  | { kind: 'bossTaunt'; bossId: BossId }
   | { kind: 'guard' | 'bossDodge' | 'landing' | 'reward' | 'gate' | 'bossPhase' };
 export interface EntranceCue {
   id: number;
   side: 'hero' | 'boss';
   actorId: HeroId | BossId;
+  frame: number;
+  duration: number;
+}
+export interface BossTaunt {
+  id: number;
+  enemyId: number;
+  kind: BossId;
+  text: string;
+  tag: '格挡' | '瞬移';
   frame: number;
   duration: number;
 }
@@ -244,4 +254,5 @@ export interface BattleState {
   notice: string;
   bossCue?: { enemyId: number; title: string; frame: number; warning: number };
   entranceCue?: EntranceCue;
+  bossTaunt?: BossTaunt;
 }

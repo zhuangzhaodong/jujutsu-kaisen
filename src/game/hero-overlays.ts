@@ -182,12 +182,18 @@ function drawGetoOverlay(c: Canvas, state: BattleState, camera: number, w: numbe
     return;
   }
 
+  if (pose?.skill?.id === 'geto-parade' && pose.frame <= pose.startup) {
+    const t = unit(pose.frame / Math.max(1, pose.startup));
+    drawCinematicFrame(c, w, h, easeOut(t * 4) * 0.78, t, reduced, '#0d0418', '#b868ff', '#ffd088');
+    drawCalligraphyBanner(c, w, h, '百鬼夜行', t, '#0c0416ee', '#f6e4ff', '#d48cff');
+    return;
+  }
+
   const uzu: Effect | undefined = state.effects.find((fx) => fx.skillId === 'geto-uzumaki' && fx.kind === 'beam');
   if (uzu !== undefined) {
     const p = unit(uzu.progress);
     const ox = (uzu.facing === 1 ? uzu.x : uzu.x + uzu.w) - camera;
     const oy = uzu.y + uzu.h * 0.48;
-    // Brief obsidian-gold anime impact frame right on beam ignition!
     if (p < 0.14) {
       drawImpactFrame(c, w, h, unit(p / 0.14), uzu.id * 23, '#0b0416', '#ffd884', '#c868ff', reduced);
     } else {
@@ -196,10 +202,17 @@ function drawGetoOverlay(c: Canvas, state: BattleState, camera: number, w: numbe
     return;
   }
 
-  const charge = state.effects.find((fx) => fx.skillId === 'geto-charge' && fx.kind === 'burst');
-  if (charge !== undefined) {
-    const ox = (charge.facing === 1 ? charge.x : charge.x + charge.w) - camera;
-    drawQuickBurstFlash(c, ox, charge.y + charge.h * 0.5, w, h, unit(charge.progress), '#ffffff', '#c868ff', reduced);
+  const dragon = state.effects.find((fx) => fx.skillId === 'geto-dragon' && fx.kind === 'beam');
+  if (dragon !== undefined) {
+    const ox = (dragon.facing === 1 ? dragon.x : dragon.x + dragon.w) - camera;
+    drawQuickBurstFlash(c, ox, dragon.y + dragon.h * 0.4, w, h, unit(dragon.progress), '#ffffff', '#88ecff', reduced);
+    return;
+  }
+
+  const cloud = state.effects.find((fx) => fx.skillId === 'geto-playful-cloud' && fx.kind === 'burst');
+  if (cloud !== undefined) {
+    const ox = (cloud.facing === 1 ? cloud.x : cloud.x + cloud.w) - camera;
+    drawQuickBurstFlash(c, ox, cloud.y + cloud.h * 0.5, w, h, unit(cloud.progress), '#fff2d8', '#ff4858', reduced);
   }
 }
 
@@ -207,12 +220,12 @@ function drawYutaOverlay(c: Canvas, state: BattleState, camera: number, w: numbe
   const pose = state.player.pose;
   if (pose?.skill?.id === 'yuta-domain' && pose.frame <= pose.startup) {
     const t = unit(pose.frame / Math.max(1, pose.startup));
-    drawCinematicFrame(c, w, h, easeOut(t * 4), t, reduced, '#0d0618', '#ff64b2', '#bceeff');
-    drawCalligraphyBanner(c, w, h, '领域展开 · 真赝相爱', t, '#0d0618ee', '#fff0f8', '#ff82c4');
+    drawCinematicFrame(c, w, h, easeOut(t * 4), t, reduced, '#0d0618', '#ff64b2', '#ffe29e');
+    drawCalligraphyBanner(c, w, h, '这可是纯爱啊 · 真赝相爱', t, '#0d0618ee', '#fff0f8', '#ff82c4');
     if (t > 0.78) {
       const surge = unit((t - 0.78) / 0.22);
       c.save();
-      c.globalAlpha = surge * (reduced ? 0.26 : 0.88);
+      c.globalAlpha = surge * (reduced ? 0.26 : 0.86);
       c.fillStyle = '#fff4fa';
       c.fillRect(0, 0, w, h);
       if (!reduced) {
@@ -224,16 +237,15 @@ function drawYutaOverlay(c: Canvas, state: BattleState, camera: number, w: numbe
     return;
   }
 
-  const domain: Effect | undefined = state.effects.find((fx) => fx.skillId === 'yuta-domain' && fx.kind === 'burst');
-  if (domain !== undefined) {
-    const p = unit(domain.progress);
-    if (p < 0.12) {
-      drawQuickBurstFlash(c, w * 0.5, h * 0.46, w, h, p * 2.4, '#ffffff', '#ff7cc2', reduced);
-    } else if (p < 0.72) {
-      drawCinematicFrame(c, w, h, 0.52, p * 5, reduced, '#0d0618', '#ff64b2', '#c8f2ff');
-    } else if (p <= 0.86) {
-      // Iconic Pure-White + Pitch-Black & Rose-Pink Cross-Slash Impact Frame!
-      drawImpactFrame(c, w, h, unit((p - 0.72) / 0.14), domain.id * 29, reduced ? '#f2e8f0' : '#ffffff', '#080510', '#ff489c', reduced);
+  const loveBeam: Effect | undefined = state.effects.find((fx) => fx.skillId === 'yuta-domain' && fx.kind === 'beam');
+  if (loveBeam !== undefined) {
+    const p = unit(loveBeam.progress);
+    const ox = (loveBeam.facing === 1 ? loveBeam.x : loveBeam.x + loveBeam.w) - camera;
+    if (p < 0.14) {
+      drawImpactFrame(c, w, h, unit(p / 0.14), loveBeam.id * 29, reduced ? '#f2e8f0' : '#ffffff', '#0a0514', '#ff489c', reduced);
+    } else if (p < 0.78) {
+      drawCinematicFrame(c, w, h, 0.52, p * 5, reduced, '#0d0618', '#ff64b2', '#ffe49e');
+      drawQuickBurstFlash(c, ox, loveBeam.y + loveBeam.h * 0.5, w, h, p - 0.12, '#ffffff', '#ff7cc2', reduced);
     }
     return;
   }
@@ -244,10 +256,10 @@ function drawYutaOverlay(c: Canvas, state: BattleState, camera: number, w: numbe
     return;
   }
 
-  const dash = state.effects.find((fx) => fx.skillId === 'yuta-dash' && fx.kind === 'burst');
-  if (dash !== undefined) {
-    const ox = (dash.facing === 1 ? dash.x : dash.x + dash.w) - camera;
-    drawQuickBurstFlash(c, ox, dash.y + dash.h * 0.5, w, h, unit(dash.progress), '#ffffff', '#ff7cb8', reduced);
+  const ice = state.effects.find((fx) => fx.skillId === 'yuta-ice' && fx.kind === 'burst');
+  if (ice !== undefined) {
+    const ox = (ice.facing === 1 ? ice.x : ice.x + ice.w) - camera;
+    drawQuickBurstFlash(c, ox, ice.y + ice.h * 0.5, w, h, unit(ice.progress), '#ffffff', '#72ecff', reduced);
   }
 }
 

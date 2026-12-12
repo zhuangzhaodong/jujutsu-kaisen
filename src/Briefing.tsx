@@ -39,7 +39,7 @@ export function Briefing({
   return (
     <main className="briefing" data-screen={screen}>
       <img className="briefing-art" src={menuArt} alt="" />
-      {screen === 'home' && <HomeBackdropCanvas reducedMotion={reducedMotion} />}
+      {screen === 'home' && <HomeBackdropCanvas src={menuArt} reducedMotion={reducedMotion} />}
       <div className="briefing-shell">
         <header className="briefing-header">
           <div className="game-brand">

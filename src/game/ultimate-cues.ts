@@ -12,5 +12,5 @@ export const PLAYER_CINEMATICS: Partial<Record<string, UltimateCue>> = {
   'megumi-domain': { scene: 'shadow', name: '嵌合暗翳庭', tint: '#dceee9', duration: 36 },
   'megumi-combination': { scene: 'shadow', name: '十影协同', tint: '#f0ece1', duration: 29 },
   'geto-uzumaki': { scene: 'spiral', name: '极之番 · 漩涡', tint: '#ffd091', duration: 33 },
-  'yuta-domain': { scene: 'blades', name: '真赝相爱', tint: '#c0e4f4', duration: 43 },
+  'yuta-domain': { scene: 'blades', name: '纯爱炮 · 真赝相爱', tint: '#ffb4de', duration: 43 },
 };

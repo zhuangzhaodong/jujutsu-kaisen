@@ -163,8 +163,8 @@ export function bossStrikePlan(
   const phaseTwo = phase === 2;
   const sequence = movesByPhase[kind][phase - 1] ?? movesByPhase[kind][0];
   let technique = sequence[serial % sequence.length] ?? BOSS_TECHNIQUE.calamityRush;
-  // In close-range melee distance, trade alternating close-quarters basic attacks frequently.
-  if (serial > 0 && Math.abs(playerX - origin) <= 155 && (options?.duel === true ? serial % 2 === 1 : serial % 3 === 1)) {
+  // In close-range melee distance, trade alternating close-quarters basic attacks at a measured pace.
+  if (serial > 0 && Math.abs(playerX - origin) <= 155 && (options?.duel === true ? serial % 3 === 1 : serial % 4 === 1)) {
     const comboPair = meleeCombosByBoss[kind];
     technique = Math.floor(serial / 2) % 2 === 0 ? comboPair[0] : comboPair[1];
   }
