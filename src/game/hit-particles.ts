@@ -55,30 +55,55 @@ const NUMBER_POOL_SIZE = 36;
 const GRAVITY_PX_S2 = 520;
 
 function drawEdgeImpact(c: CanvasRenderingContext2D, s: PooledShockwave, ageMs: number): void {
-  const frac = ageMs / 82;
+  const duration = s.normal ? 115 : 82;
+  const frac = ageMs / duration;
   if (frac >= 1) return;
-  const peak = (1 - frac) ** 2;
+  const peak = (1 - frac) ** 1.75;
   c.save();
   c.translate(s.x, s.y);
   c.scale(s.direction * s.size, s.size);
   if (s.reduced) {
-    c.globalAlpha = peak * 0.72;
-    shard(c, 0, 0, 18, -3, 0.85, s.normal && !s.yutaNormal ? '#c4cbd8' : '#fff5ff');
-  } else if (s.normal) {
-    const spread = 1 + frac * 0.86;
-    c.globalAlpha = peak * (s.yutaNormal ? 0.92 : 0.85);
-    if (s.yutaNormal) {
-      shard(c, -2, 2, 62 * spread, -12 * spread, 0.34, '#0c101c');
-      shard(c, 0, 0, 58 * spread, -11 * spread, 0.2, '#ffffff');
-      shard(c, 2, -2, 34 * spread, 16 * spread, 0.16, '#dbe7f8');
-    } else {
-      shard(c, -2, 3, 56 * spread, -12 * spread, 0.56, '#07090f');
-      shard(c, -2, 2, 44 * spread, -9 * spread, 0.3, s.color);
-      shard(c, 0, 0, 36 * spread, -7 * spread, 0.2, '#f0f5ff');
-      shard(c, 2, -1, 24 * spread, 18 * spread, 0.18, s.color);
+    c.globalAlpha = peak * 0.85;
+    shard(c, 0, 0, 24, -4, 0.72, '#ffffff');
+    if (s.normal) {
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.arc(0, 0, 9 * peak, 0, Math.PI * 2);
+      c.fill();
     }
-    if (s.size >= 1.05) {
-      drawCrossStarburst(c, 0, 0, 44 * spread, 28 * spread, 4.5 * peak, s.color, '#ffffff', s.direction * 0.22, peak * 0.88, false);
+  } else if (s.normal) {
+    const spread = 1 + frac * 0.92;
+    // Crisp radial pure-white impact flash core on contact!
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = peak * 0.92;
+    const flashR = (s.yutaNormal ? 30 : 36) * (0.75 + frac * 0.45);
+    const core = c.createRadialGradient(0, 0, 1, 0, 0, flashR);
+    core.addColorStop(0, '#ffffff');
+    core.addColorStop(0.36, '#f6faffeb');
+    core.addColorStop(0.72, '#c8dcff55');
+    core.addColorStop(1, '#ffffff00');
+    c.fillStyle = core;
+    c.beginPath();
+    c.arc(0, 0, flashR, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+
+    if (s.yutaNormal) {
+      // Razor-sharp pure-white katana cut flash across the contact point!
+      c.globalAlpha = peak * 0.98;
+      shard(c, -26 * spread, 16 * spread, 74 * spread, -34 * spread, 0.24, '#0c101ed8');
+      shard(c, -24 * spread, 15 * spread, 70 * spread, -32 * spread, 0.14, '#ffffff');
+      shard(c, -10 * spread, -16 * spread, 38 * spread, 34 * spread, 0.12, '#eaf2ff');
+      drawCrossStarburst(c, 0, 0, 48 * spread, 20 * spread, 4.6 * peak, '#cfe2ff', '#ffffff', -0.42, peak * 0.96, false);
+    } else {
+      // Heavy anime fist/martial white starburst flash + directional shock spikes!
+      c.globalAlpha = peak * 0.98;
+      shard(c, -4, 2, 54 * spread, -10 * spread, 0.36, '#0a0d18cc');
+      shard(c, 0, 0, 52 * spread, -9 * spread, 0.2, '#ffffff');
+      shard(c, 0, 0, 36 * spread, 22 * spread, 0.16, '#f0f6ff');
+      shard(c, 0, 0, -28 * spread, -16 * spread, 0.15, '#e8f1ff');
+      drawCrossStarburst(c, 0, 0, 52 * spread, 34 * spread, 6 * peak, '#dceaff', '#ffffff', 0.14, peak * 0.98, false);
     }
   } else {
     const spread = 1 + frac * 0.92;
@@ -159,9 +184,9 @@ export class HitParticlePool {
       shock.x = hit.x;
       shock.y = hit.y;
       shock.ageMs = 0;
-      shock.lifeMs = hit.skillId === 'gojo-red' ? 255 : isNormal ? 175 : 190;
-      shock.size = isNormal ? profile.size * 1.12 : profile.size;
-      shock.color = color;
+      shock.lifeMs = hit.skillId === 'gojo-red' ? 255 : isNormal ? 195 : 190;
+      shock.size = isNormal ? profile.size * 1.18 : profile.size;
+      shock.color = isNormal ? '#ffffff' : color;
       shock.direction = hit.direction;
       shock.reduced = reduced;
       shock.normal = isNormal;
@@ -181,13 +206,13 @@ export class HitParticlePool {
       num.ageMs = 0;
       num.lifeMs = hit.power === 'heavy' || hit.crit === true ? 560 : 460;
       num.amount = hit.amount;
-      num.color = isNormal && !isYutaNormal ? '#dfe4ee' : color;
+      num.color = isNormal ? '#ffffff' : color;
       num.heavy = hit.power === 'heavy' || hit.ultimate === true;
       num.crit = hit.crit === true;
       num.size = profile.size;
     }
 
-    const scaled = isNormal ? Math.max(12, Math.round(profile.particleCount * 0.9)) : profile.particleCount;
+    const scaled = isNormal ? Math.max(16, Math.round(profile.particleCount * 0.95)) : profile.particleCount;
     const baseCount = reduced ? Math.max(6, Math.round(scaled * 0.35)) : hit.periodic === true ? 10 : scaled;
     const count = this.activeSparks > 130 ? Math.max(6, Math.round(baseCount * 0.5)) : baseCount;
     const coneHalf = material === 'blade' ? 0.85 : material === 'heavy' ? 1.35 : 1.1;
@@ -196,25 +221,23 @@ export class HitParticlePool {
       this.sparkCursor = (this.sparkCursor + 1) % SPARK_POOL_SIZE;
       if (spark === undefined) continue;
       const spread = (Math.random() * 2 - 1) * coneHalf;
-      const speed = (95 + Math.random() * 310) * profile.size;
+      const speed = (105 + Math.random() * 320) * profile.size;
       if (!spark.active) this.activeSparks++;
       spark.active = true;
       spark.x = hit.x + (Math.random() - 0.5) * 6;
       spark.y = hit.y + (Math.random() - 0.5) * 8;
       spark.vx = Math.cos(spread) * speed * hit.direction;
       spark.vy = Math.sin(spread) * speed - (65 + Math.random() * 55);
-      spark.size = material === 'heavy' ? 2.1 + Math.random() * 3.4 : isNormal ? 1.4 + Math.random() * 2.2 : 1.3 + Math.random() * 2.5;
+      spark.size = material === 'heavy' ? 2.1 + Math.random() * 3.4 : isNormal ? 1.6 + Math.random() * 2.4 : 1.3 + Math.random() * 2.5;
       spark.ageMs = 0;
-      spark.lifeMs = isNormal ? 190 + Math.random() * 230 : 200 + Math.random() * 300;
+      spark.lifeMs = isNormal ? 185 + Math.random() * 225 : 200 + Math.random() * 300;
       spark.material = material;
       spark.color = isNormal
-        ? isYutaNormal
-          ? i % 2 === 0
-            ? '#ffffff'
-            : '#c6d2e2'
-          : i % 3 === 0
-            ? '#dce4f0'
-            : '#141720'
+        ? i % 3 === 0
+          ? '#ffffff'
+          : i % 3 === 1
+            ? '#e8f1ff'
+            : '#c6d4e8'
         : i % 3 === 0
           ? '#ffffff'
           : i % 5 === 0 && material === 'cursed'

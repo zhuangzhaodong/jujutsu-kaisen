@@ -26,7 +26,7 @@ type Playing = { sound: Howl; id: number; startedPlaying: boolean };
 type PlayingEffect = { clip: Playing; level: number; started: number; volume: number };
 type PlayingReaction = { clip: Playing; started: number };
 type EnemyContact = BattleHit & { targetId: number; targetKind: EnemyKind };
-type VoiceOwner = { pose: Pose } | { enemyId: number };
+type VoiceOwner = { pose: Pose } | { enemyId: number } | { entrance: true };
 type VoiceTrack = 'hero' | 'boss';
 type PlayingVoice = { clip: Playing; owner: VoiceOwner; expires: number };
 type EffectTrack = `${Lane}:${EffectCue}`;
@@ -35,6 +35,15 @@ const voiceBank = new Map<VoiceCue, Howl>();
 const reactionBank = new Map<EnemyKind, Howl[]>();
 const pendingSounds = new Set<Howl>();
 const magicLanes = ['technique', 'enemy'] as const;
+const heroEffortPitch = { gojo: 1, megumi: 0.92, geto: 0.83, yuta: 1.14 } as const;
+const heroEntranceVoices = { gojo: 'gojoDomain', megumi: 'megumi', geto: 'geto', yuta: 'yuta' } as const satisfies Record<string, VoiceCue>;
+const bossEntranceVoices = {
+  sukuna: 'sukuna',
+  mahito: 'mahito',
+  hanami: 'hanami',
+  kenjaku: 'kenjaku',
+  calamity: 'calamity',
+} as const satisfies Record<string, VoiceCue>;
 const effectLanes: Record<EffectCue, readonly Lane[]> = {
   blueFlight: ['techniqueDetail'],
   blueGather: ['techniqueDetail'],
@@ -157,7 +166,7 @@ export class BattleAudio {
   private readonly hitSynth = new HitSfxSynth();
   private lastHitSequence = 0;
   private newestEnemy: number | undefined;
-  private pendingGojoEffort: Pose | undefined;
+  private pendingEffort: Pose | undefined;
   private redSparkPose: Pose | undefined;
 
   unlock(): void {
@@ -190,7 +199,7 @@ export class BattleAudio {
       this.redSparkPose = pose;
       this.effect('redCharge', 'technique', 0.42, 2, time);
     }
-    this.playGojoEffort(state, time);
+    this.playHeroEffort(state, time);
     this.prepareReactions(state.enemies);
     this.contacts(state, time);
   }
@@ -200,7 +209,7 @@ export class BattleAudio {
   }
 
   stopCombat(): void {
-    this.pendingGojoEffort = undefined;
+    this.pendingEffort = undefined;
     for (const track of this.voiceTracks.keys()) this.clearVoice(track);
     for (const lane of this.tracks.keys()) if (lane !== 'item') this.stopEffect(lane);
     for (const { clip } of this.reactions.values()) stopClip(clip);
@@ -230,11 +239,12 @@ export class BattleAudio {
       case 'release': {
         const { pose } = event;
         const skill = pose.skill;
-        if (state.config.heroId === 'gojo') this.pendingGojoEffort = pose;
+        // All 4 heroes emit crisp vocal efforts on normal combos; Gojo also has limitless effort lines.
+        if (skill === undefined || state.config.heroId === 'gojo') this.pendingEffort = pose;
         if (skill === undefined) {
           // Whiff swing audio sits 6-10 dB below layered hit impact SFX.
           const cue = state.config.heroId === 'yuta' ? 'blade' : 'air';
-          this.effect(cue, 'motion', 0.19, 1, time, pitchJitter());
+          this.effect(cue, 'motion', 0.2, 1, time, pitchJitter());
         } else if (isLimitlessSkill(skill.id)) {
           const { cue, volume } = limitlessReleaseSounds[skill.id];
           this.effect(cue, 'technique', volume, 3, time);
@@ -259,6 +269,21 @@ export class BattleAudio {
                 ? 'impact'
                 : 'techniqueDetail';
         if (state.phase !== 'lost') this.effect(effect, lane, volume, strength, time);
+        return;
+      }
+      case 'entrance': {
+        if (state.phase === 'lost') return;
+        const cue: VoiceCue | undefined =
+          event.side === 'hero'
+            ? (heroEntranceVoices as Partial<Record<string, VoiceCue>>)[event.actorId]
+            : (bossEntranceVoices as Partial<Record<string, VoiceCue>>)[event.actorId];
+        if (cue !== undefined) {
+          this.speak(cue, { entrance: true }, state.frame + 135, state.frame, time, {
+            track: event.side,
+            volume: event.side === 'boss' ? 0.86 : 0.78,
+            durationMs: 240,
+          });
+        }
         return;
       }
       case 'enemyWarning': {
@@ -347,7 +372,15 @@ export class BattleAudio {
       this.hitSynth.trigger(tier, material, HIT_FEEDBACK_TABLE[tier], time);
       if (strongestNew.outgoing && strongestNew.periodic !== true) {
         const isHeavy = tier === 'heavy' || tier === 'ultimate';
-        this.effect(isHeavy ? 'heavy' : 'light', 'impact', isHeavy ? 0.66 : 0.48, isHeavy ? 3 : 2, time, pitchJitter());
+        const isNormal = strongestNew.source === 'normal';
+        if (isNormal && strongestNew.heroId === 'yuta') {
+          // Crisp katana blade impact + metallic cut resonance on sword hits.
+          this.effect('blade', 'motion', isHeavy ? 0.58 : 0.46, 3, time, 1.04 + Math.random() * 0.14);
+          this.effect(isHeavy ? 'heavy' : 'light', 'impact', isHeavy ? 0.68 : 0.52, isHeavy ? 3 : 2, time, pitchJitter());
+        } else {
+          // Solid punch/fist impact thud on martial normal hits and techniques.
+          this.effect(isHeavy ? 'heavy' : 'light', 'impact', isHeavy ? 0.74 : isNormal ? 0.58 : 0.48, isHeavy ? 3 : 2, time, pitchJitter());
+        }
       }
     }
     // A projectile can hit several actors on one step but has only one collision sound.
@@ -384,36 +417,46 @@ export class BattleAudio {
     if (cue !== undefined) this.speak(cue, { pose }, frame + pose.startup + pose.active - pose.frame, frame, time);
   }
 
-  private playGojoEffort(state: BattleState, time: number): void {
-    const pose = this.pendingGojoEffort;
+  private playHeroEffort(state: BattleState, time: number): void {
+    const pose = this.pendingEffort;
     if (pose === undefined) return;
     if (state.player.pose !== pose || state.phase === 'lost' || pose.frame > pose.startup + pose.active) {
-      this.pendingGojoEffort = undefined;
+      this.pendingEffort = undefined;
       return;
     }
-    // Let a named O/P line finish while the same technique is still active.
+    // Let a named skill line or entrance line finish uninterrupted.
     if (this.voiceTracks.has('hero')) return;
-    this.pendingGojoEffort = undefined;
+    this.pendingEffort = undefined;
     const id = pose.skill?.id;
     const cue = id === undefined ? (gojoNormalEfforts[(pose.combo ?? 1) - 1] ?? gojoNormalEfforts[0]) : isLimitlessSkill(id) ? gojoSkillEfforts[id] : undefined;
     if (cue === undefined) return;
+    const basePitch = id === undefined ? heroEffortPitch[state.config.heroId] : 1;
+    const rate = basePitch * (0.96 + Math.random() * 0.08);
     const frame = state.frame;
     this.speak(cue, { pose }, frame + pose.startup + pose.active + pose.recovery - pose.frame, frame, time, {
-      volume: id === undefined ? 0.68 : 0.81,
-      durationMs: gojoEffortDurationMs[cue],
+      volume: id === undefined ? 0.7 : 0.81,
+      durationMs: Math.round(gojoEffortDurationMs[cue] / Math.max(0.75, basePitch)),
+      rate,
     });
   }
 
-  private speak(cue: VoiceCue, owner: VoiceOwner, expires: number, frame: number, time: number, effort?: { volume: number; durationMs: number }): void {
-    const track = 'pose' in owner ? 'hero' : 'boss';
+  private speak(
+    cue: VoiceCue,
+    owner: VoiceOwner,
+    expires: number,
+    frame: number,
+    time: number,
+    options?: { track?: VoiceTrack; volume?: number; durationMs?: number; rate?: number },
+  ): void {
+    const track: VoiceTrack = options?.track ?? ('pose' in owner ? 'hero' : 'boss');
     const sound = voiceBank.get(cue);
     if (sound === undefined || sound.state() !== 'loaded') return;
-    const duration = effort?.durationMs ?? sound.duration() * 1000;
+    const duration = options?.durationMs ?? sound.duration() * 1000;
     if (duration <= 0 || duration + voiceLead > (expires - frame) * frameMs) return;
     this.clearVoice(track);
     const clip = startClip(
       sound,
-      effort?.volume ?? (track === 'boss' ? 0.91 : cue === 'gojoDomain' ? 0.83 : 0.76),
+      options?.volume ?? (track === 'boss' ? 0.91 : cue === 'gojoDomain' ? 0.83 : 0.76),
       time,
       voiceLead,
       (candidate) => this.voiceTracks.get(track)?.clip === candidate,
@@ -423,6 +466,7 @@ export class BattleAudio {
       (candidate) => {
         if (this.voiceTracks.get(track)?.clip === candidate) this.clearVoice(track);
       },
+      options?.rate ?? 1,
     );
     if (clip === undefined) return;
     this.voiceTracks.set(track, { clip, owner, expires });
@@ -433,7 +477,11 @@ export class BattleAudio {
     for (const [track, voice] of this.voiceTracks) {
       const { owner } = voice;
       const ongoing =
-        'pose' in owner ? state.player.pose === owner.pose : state.enemies.some((enemy) => enemy.id === owner.enemyId && enemy.hp > 0 && enemy.pose === 'warn');
+        'entrance' in owner
+          ? state.frame < voice.expires
+          : 'pose' in owner
+            ? state.player.pose === owner.pose
+            : state.enemies.some((enemy) => enemy.id === owner.enemyId && enemy.hp > 0 && enemy.pose === 'warn');
       if (!ongoing || state.frame >= voice.expires || state.phase === 'lost' || !clipIsActive(voice.clip)) this.clearVoice(track);
     }
   }

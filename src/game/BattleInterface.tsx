@@ -1,7 +1,6 @@
 import {
   ArrowUp,
   AudioLines,
-  Bird,
   ChevronLeft,
   ChevronRight,
   Circle,
@@ -20,18 +19,20 @@ import {
   Waves,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useRef, type CSSProperties, type ComponentType, type PointerEvent, type RefObject } from 'react';
 import { HERO_PORTRAITS } from '@/portraits';
 import { BattlePauseDialog } from './BattlePauseDialog';
 import type { BattleHud, Joystick } from './BattleView';
 import { CURSES, HEROES, STAGES } from './data';
 import { endlessSkillCooldown, endlessSkillCost } from './endless';
 import { EndlessUpgrade } from './EndlessUpgrade';
+import { SpreadWingEagleIcon } from './SkillIcons';
 import { SKILL_ACTIONS, type Action, type RunConfig, type SkillKind, type UpgradeId } from './types';
 import './BattleHud.css';
 
-const keyLabels = ['U', 'I', 'O', 'P'];
-const skillIcons: Record<SkillKind, LucideIcon> = {
+type ActionIcon = LucideIcon | ComponentType<{ size?: number | string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
+
+const skillIcons: Record<SkillKind, ActionIcon> = {
   guard: Diamond,
   pull: Orbit,
   repulse: Target,
@@ -45,7 +46,7 @@ const skillIcons: Record<SkillKind, LucideIcon> = {
   speech: AudioLines,
   heal: Circle,
 };
-const domainIcons: Partial<Record<string, LucideIcon>> = { 'gojo-domain': Maximize, 'megumi-domain': Maximize, 'yuta-domain': Maximize };
+const domainIcons: Partial<Record<string, ActionIcon>> = { 'gojo-domain': Maximize, 'megumi-domain': Maximize, 'yuta-domain': Maximize };
 
 interface BattleInterfaceProps {
   canvas: RefObject<HTMLCanvasElement>;
@@ -114,8 +115,8 @@ export function BattleInterface({
     });
   }, [blocked, hud.cooldowns, reducedMotion]);
   const actions = [
-    { action: 'attack', label: '普攻', key: 'J', icon: HandFist, color: '#f6f4ff', cool: 0, full: 0, cost: 0, ultimate: false },
-    { action: 'jump', label: '跳跃', key: 'K', icon: ArrowUp, color: '#8ec5ff', cool: 0, full: 0, cost: 0, ultimate: false },
+    { action: 'attack', label: '普攻', icon: HandFist as ActionIcon, color: '#f6f4ff', cool: 0, full: 0, cost: 0, ultimate: false },
+    { action: 'jump', label: '跳跃', icon: ArrowUp as ActionIcon, color: '#8ec5ff', cool: 0, full: 0, cost: 0, ultimate: false },
     ...config.loadout.flatMap((skill, index) => {
       const action = SKILL_ACTIONS[index];
       if (action === undefined) return [];
@@ -123,8 +124,7 @@ export function BattleInterface({
         {
           action,
           label: skill.name,
-          key: keyLabels[index] ?? '',
-          icon: domainIcons[skill.id] ?? (skill.summon === 'dogs' ? PawPrint : skill.summon === 'nue' ? Bird : skillIcons[skill.kind]),
+          icon: domainIcons[skill.id] ?? (skill.summon === 'dogs' ? PawPrint : skill.summon === 'nue' ? SpreadWingEagleIcon : skillIcons[skill.kind]),
           color: skill.color,
           cool: hud.cooldowns[index] ?? 0,
           full: endlessSkillCooldown(skill.cooldown, run?.upgrades.refinement),
@@ -237,13 +237,12 @@ export function BattleInterface({
               </div>
             </div>
             <div className="battle-buttons" ref={buttons}>
-              {actions.map(({ action, label, key, icon: Icon, color, cool, full, cost, ultimate }) => (
+              {actions.map(({ action, label, icon: Icon, color, cool, full, cost, ultimate }) => (
                 <button
                   key={action}
                   type="button"
                   data-testid={`action-${action}`}
-                  aria-label={`${label} ${key}`}
-                  aria-keyshortcuts={action === 'jump' ? 'K Space' : key}
+                  aria-label={label}
                   data-action={action}
                   data-ultimate={ultimate || undefined}
                   data-ready={(cool === 0 && cost <= hud.energy && action !== 'attack' && action !== 'jump') || undefined}
@@ -261,11 +260,6 @@ export function BattleInterface({
                   }}
                 >
                   {cool > 0 && <i aria-hidden="true" />}
-                  {key.length > 0 && (
-                    <kbd className="key-badge" aria-hidden="true">
-                      {key}
-                    </kbd>
-                  )}
                   <Icon size={action === 'attack' ? 24 : 20} aria-hidden="true" />
                   <span>{cool > 0 ? `${String(Math.ceil(cool / 60))} 秒` : label}</span>
                 </button>

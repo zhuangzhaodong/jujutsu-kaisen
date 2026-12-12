@@ -188,9 +188,9 @@ export function recordDuelClear(profile: Profile, heroId: HeroId, bossId: BossId
   return { next: { ...profile, heroProgress }, changed: true };
 }
 
-export function buildHeroLoadout(hero: HeroInfo, summonId: string): readonly Skill[] {
-  const swap = hero.alternatives?.find((skill) => skill.id === summonId);
-  return hero.skills.map((skill, index) => (index === 1 && swap !== undefined ? swap : skill));
+export function buildHeroLoadout(hero: HeroInfo, _summonId = ''): readonly Skill[] {
+  void _summonId;
+  return [...hero.skills];
 }
 
 export function resolveDuelStage(boss: BossId): StageId {

@@ -33,6 +33,7 @@ import {
   type BattleHit,
   type BattleSoundEvent,
   type BattleState,
+  type BossId,
   type Box,
   type DomainSlash,
   type Effect,
@@ -40,6 +41,7 @@ import {
   type EnemyKind,
   type Facing,
   type Hazard,
+  type HeroId,
   type Input,
   type Player,
   type Pose,
@@ -66,8 +68,10 @@ const PLAYER_WIDTH = 44;
 const PLAYER_HEIGHT = 100;
 const KB_FRICTION = 0.74;
 const SUMMON_VANISH_FRAMES = 18;
-/** Normal hits use muted, dark contact tints (Yuta's blade stays pale steel) instead of saturated hero colors. */
-const NORMAL_HIT_TINT: Record<RunConfig['heroId'], string> = { gojo: '#56627e', megumi: '#2e333f', geto: '#4b4058', yuta: '#e6ebf2' };
+const ENTRANCE_DURATION_FRAMES = 102;
+const NORMAL_STREAK_WINDOW = 68;
+/** Normal hits flash crisp white on enemy contact. */
+const NORMAL_HIT_TINT: Record<RunConfig['heroId'], string> = { gojo: '#ffffff', megumi: '#ffffff', geto: '#ffffff', yuta: '#ffffff' };
 const SUPER_ARMOR_SKILLS = new Set(['megumi-domain', 'megumi-combination', 'geto-uzumaki', 'yuta-domain', 'yuta-speech', 'gojo-unlimited-purple']);
 const CINEMATIC_WAIT_SKILLS = new Set(['megumi-combination', 'geto-uzumaki', 'yuta-domain', 'gojo-unlimited-purple']);
 const GOJO_BLUE_LIFE = 52;
@@ -98,6 +102,8 @@ type EnemyUnit = Enemy & {
   dashCooldown: number;
   dashTimer: number;
   dashVx: number;
+  normalStreak: number;
+  normalStreakUntil: number;
   knockdownPath?: KnockdownPath;
   windDamage?: { damage: number; direction: Facing; color: string; next: number; remaining: number };
 };
@@ -231,9 +237,9 @@ function enemyBox(enemy: Enemy): Box {
 }
 
 const summonMotion: Record<SummonKind, { life: number; interval: number; maxStrikes: number }> = {
-  dogs: { life: 190, interval: 25, maxStrikes: 4 },
-  'dogs-white': { life: 175, interval: 19, maxStrikes: 5 },
-  nue: { life: 165, interval: 26, maxStrikes: 4 },
+  dogs: { life: 295, interval: 40, maxStrikes: 6 },
+  'dogs-white': { life: 275, interval: 34, maxStrikes: 7 },
+  nue: { life: 285, interval: 42, maxStrikes: 6 },
   serpent: { life: 72, interval: 36, maxStrikes: 2 },
   toad: { life: 95, interval: 30, maxStrikes: 3 },
   elephant: { life: 100, interval: 28, maxStrikes: 3 },
@@ -242,6 +248,13 @@ const summonMotion: Record<SummonKind, { life: number; interval: number; maxStri
   spirit: { life: 162, interval: 26, maxStrikes: 6 },
   rika: { life: 164, interval: 26, maxStrikes: 6 },
 };
+
+function summonTiming(kind: SummonKind): { warn: number; strike: number; total: number } {
+  if (kind === 'dogs' || kind === 'dogs-white' || kind === 'nue') {
+    return { warn: 11, strike: 16, total: 25 };
+  }
+  return { warn: 6, strike: 8, total: 12 };
+}
 
 function nextAttackStyle(kind: SummonKind, prev: SummonAttackStyle, seed: number): SummonAttackStyle {
   const count = kind === 'dogs' || kind === 'dogs-white' ? 4 : 3;
@@ -255,11 +268,12 @@ function nextAttackStyle(kind: SummonKind, prev: SummonAttackStyle, seed: number
 
 function companionMotion(ally: Companion): SummonMotion {
   if (ally.vanishAge !== undefined) return 'idle';
+  const timing = summonTiming(ally.kind);
   if (ally.strikeAge > 0) {
-    if (ally.strikeAge <= 8) return 'strike';
-    if (ally.strikeAge <= 12) return 'recover';
+    if (ally.strikeAge <= timing.strike) return 'strike';
+    if (ally.strikeAge <= timing.total) return 'recover';
   }
-  if (ally.cooldown > 0 && ally.cooldown <= 6) return 'warn';
+  if (ally.cooldown > 0 && ally.cooldown <= timing.warn) return 'warn';
   return ally.moving || ally.kind === 'nue' ? 'walk' : 'idle';
 }
 
@@ -297,6 +311,8 @@ export class Battle {
   private hitSequence = 0;
   private readonly hits: BattleHit[] = [];
   private readonly cues: BattleSoundEvent[] = [];
+  private entranceQueue: { side: 'hero' | 'boss'; actorId: HeroId | BossId }[] = [];
+  private entranceNextId = 1;
   private dashFrames = 0;
   private dashSpeed = 0;
   private blueLinkUntil = 0;
@@ -353,11 +369,16 @@ export class Battle {
       notice: duel && duelBoss !== undefined ? `挑战模式 · ${this.hero.name} VS ${CURSES[duelBoss].name}` : '消灭本区咒灵，解除右侧结界。',
     };
     this.noticeUntil = 148;
+    // Queue character entrance introduction on every battle start.
+    this.queueEntrance('hero', config.heroId);
     if (duel && duelBoss !== undefined) {
       this.spawnIn = 0;
       this.mobWave = 1;
       this.spawn(duelBoss, 760);
+      const bossUnit = this.units[0];
+      if (bossUnit !== undefined) bossUnit.delay = 54;
       this.state.enemies = this.units;
+      this.queueEntrance('boss', duelBoss);
     } else if (endless) {
       const wave = saved?.wave ?? 1;
       const choices = saved?.choices ?? [];
@@ -401,6 +422,7 @@ export class Battle {
     if (state.phase === 'won' || state.phase === 'lost' || (state.endless?.choices.length ?? 0) > 0) return;
     const player = state.player;
     state.frame++;
+    this.tickEntrance();
     this.tickKnockedOut();
     const accelerated = this.fields.some(
       (field) => field.kind === 'domain' && gojoDomainContains(gojoDomainSize(field.radius, field.age), player.x - field.x, player.y - 60 - field.y),
@@ -834,21 +856,35 @@ export class Battle {
         }
       }
       this.attackHits.add(target.id);
-      const power = this.combo === 0 ? 'light' : this.combo === 1 ? 'medium' : 'heavy';
-      const kbDistance = this.combo === 0 ? 24 : this.combo === 1 ? 38 : 62;
-      this.hitEnemy(
+      if (this.state.frame > target.normalStreakUntil) target.normalStreak = 0;
+      const nextStreak = target.normalStreak + 1;
+      const willKnockdown = nextStreak >= 3;
+      const power = willKnockdown ? 'heavy' : this.combo === 0 ? 'light' : this.combo === 1 ? 'medium' : 'heavy';
+      const kbDistance = willKnockdown ? 72 : this.combo === 0 ? 24 : this.combo === 1 ? 38 : 62;
+      const landed = this.hitEnemy(
         target,
         damage,
         blackFlash > 0 ? '#fa648f' : NORMAL_HIT_TINT[this.state.config.heroId],
         player.facing * kbDistance,
-        this.combo === 2 ? 20 : 10,
+        willKnockdown ? 24 : this.combo === 2 ? 20 : 10,
         {
           power,
           source: 'normal',
           direction: player.facing,
+          ...(willKnockdown ? { penetrate: true } : {}),
           ...(blackFlash > 0 ? { crit: true as const } : {}),
         },
       );
+      if (!landed) continue;
+      if (willKnockdown) {
+        target.normalStreak = 0;
+        target.normalStreakUntil = 0;
+        const boss = this.isBoss(target);
+        this.knockDown(target, player.facing, boss ? 58 : 72, boss ? 9.2 : 10.8);
+      } else {
+        target.normalStreak = nextStreak;
+        target.normalStreakUntil = this.state.frame + NORMAL_STREAK_WINDOW;
+      }
     }
   }
 
@@ -1433,6 +1469,7 @@ export class Battle {
     const { player } = this.state;
     for (const ally of this.companions) {
       ally.age++;
+      const timing = summonTiming(ally.kind);
       if (ally.vanishAge !== undefined) {
         ally.vanishAge++;
         ally.moving = false;
@@ -1441,7 +1478,7 @@ export class Battle {
       }
       if (ally.strikeAge > 0) {
         ally.strikeAge++;
-        if (ally.strikeAge > 12) ally.strikeAge = 0;
+        if (ally.strikeAge > timing.total) ally.strikeAge = 0;
       }
 
       const nearest = this.units.reduce<EnemyUnit | null>(
@@ -1451,7 +1488,7 @@ export class Battle {
       const isHunter = ally.kind === 'dogs' || ally.kind === 'dogs-white' || ally.kind === 'nue';
 
       // When all enemies are cleared or attack quota finishes (after current strike finishes), smoothly fade out instead of running back to Megumi!
-      if ((nearest === null && (isHunter || ally.strikesDone > 0) && ally.age >= 18) || (ally.strikesDone >= ally.maxStrikes && ally.strikeAge === 0)) {
+      if ((nearest === null && (isHunter || ally.strikesDone > 0) && ally.age >= 24) || (ally.strikesDone >= ally.maxStrikes && ally.strikeAge === 0)) {
         ally.vanishAge = 0;
         ally.moving = false;
         continue;
@@ -1467,39 +1504,39 @@ export class Battle {
       const engageRange = ally.kind === 'nue' ? 195 : ally.kind === 'dogs-white' ? 148 : 138;
       if (nearest !== null && Math.abs(targetX - ally.x) > 4) ally.facing = facingOf(targetX - ally.x);
 
-      const speed = ally.kind === 'elephant' ? 3.8 : ally.kind === 'nue' ? 10.2 : ally.kind === 'dogs-white' ? 10.4 : 7.8;
+      const speed = ally.kind === 'elephant' ? 3.8 : ally.kind === 'nue' ? 8.2 : ally.kind === 'dogs-white' ? 8.4 : ally.kind === 'dogs' ? 6.4 : 7.8;
       const cling = ally.kind === 'rika' && nearest !== null && Math.abs(targetX - player.x) > 250;
       const goalX = nearest === null ? ally.x : cling ? player.x : targetX;
       const nextX = toward(ally.x, goalX, speed);
       ally.moving = Math.abs(nextX - ally.x) > 0.3;
       ally.x = nextX;
 
-      const isWarn = ally.cooldown > 0 && ally.cooldown <= 6 && dist <= engageRange + 40;
-      const isStrike = ally.strikeAge > 0 && ally.strikeAge <= 8;
+      const isWarn = ally.cooldown > 0 && ally.cooldown <= timing.warn && dist <= engageRange + 40;
+      const isStrike = ally.strikeAge > 0 && ally.strikeAge <= timing.strike;
 
       // Distinct vertical & plunge trajectories per shikigami and 4 randomized attack styles!
       let targetY = FLOOR;
       if (ally.kind === 'nue') {
-        if (ally.attackStyle === 0 && isStrike) targetY = FLOOR - 38;
-        else if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 150;
+        if (ally.attackStyle === 0 && isStrike) targetY = FLOOR - 42;
+        else if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 152;
         else if (ally.attackStyle === 1) targetY = FLOOR - 138;
-        else if (ally.attackStyle === 2 && (isWarn || isStrike)) targetY = FLOOR - 66;
+        else if (ally.attackStyle === 2 && (isWarn || isStrike)) targetY = FLOOR - 68;
         else targetY = FLOOR - 124;
-        ally.y = toward(ally.y, targetY, isStrike ? 18 : 6.5);
+        ally.y = toward(ally.y, targetY, isStrike ? 10.5 : 5.2);
       } else if (ally.kind === 'dogs') {
         if (ally.attackStyle === 0 && isWarn) targetY = FLOOR - 40;
         else if (ally.attackStyle === 3 && isStrike) targetY = FLOOR - 32;
-        ally.y = toward(ally.y, targetY, 11);
+        ally.y = toward(ally.y, targetY, 8);
       } else {
         if (ally.kind === 'dogs-white' && (ally.attackStyle === 1 || ally.attackStyle === 3) && isStrike) targetY = FLOOR - 24;
-        ally.y = toward(ally.y, targetY, 9);
+        ally.y = toward(ally.y, targetY, 7.2);
       }
 
       if (ally.cooldown > 0) {
         // Only tick down final windup frames when close enough to engage a real target!
-        if (ally.cooldown > 6 || (nearest !== null && dist <= engageRange + 42)) {
+        if (ally.cooldown > timing.warn || (nearest !== null && dist <= engageRange + 42)) {
           ally.cooldown--;
-          if (ally.cooldown === 6) {
+          if (ally.cooldown === timing.warn) {
             ally.attackStyle = nextAttackStyle(ally.kind, ally.attackStyle, ally.id + ally.age);
           }
         }
@@ -1514,36 +1551,36 @@ export class Battle {
 
         // Distinct strike movement & hitbox feel per shikigami variant and 4 styles!
         if (ally.kind === 'dogs') {
-          if (style === 1) ally.x = clamp(ally.x + ally.facing * 52, LEFT, RIGHT);
-          else if (style === 2) ally.x = clamp(ally.x + ally.facing * 64, LEFT, RIGHT);
+          if (style === 1) ally.x = clamp(ally.x + ally.facing * 44, LEFT, RIGHT);
+          else if (style === 2) ally.x = clamp(ally.x + ally.facing * 52, LEFT, RIGHT);
           else if (style === 3) ally.x = clamp(nearest.x - ally.facing * 18, LEFT, RIGHT);
         } else if (ally.kind === 'dogs-white') {
-          if (style === 0 || style === 2) ally.x = clamp(ally.x + ally.facing * 58, LEFT, RIGHT);
+          if (style === 0 || style === 2) ally.x = clamp(ally.x + ally.facing * 48, LEFT, RIGHT);
           else if (style === 1) {
             // Phantom Twin-Dash Flank: streak PAST the enemy and spin around behind them!
-            ally.x = clamp(nearest.x + ally.facing * 64, LEFT, RIGHT);
+            ally.x = clamp(nearest.x + ally.facing * 60, LEFT, RIGHT);
             ally.facing = ally.facing === 1 ? -1 : 1;
           } else {
             ally.x = clamp(nearest.x - ally.facing * 20, LEFT, RIGHT);
           }
         } else if (ally.kind === 'nue' && style === 2) {
-          ally.x = clamp(ally.x + ally.facing * 76, LEFT, RIGHT);
+          ally.x = clamp(ally.x + ally.facing * 64, LEFT, RIGHT);
         }
 
         const baseRange = Math.max(72, Math.min(ally.range * 0.5, 206));
         const range = (ally.kind === 'nue' && style === 1) || (ally.kind === 'dogs-white' && style === 2) ? baseRange * 1.32 : baseRange;
         const area = around(ally.x, FLOOR - 180, range, 186);
-        const dmgScale = ally.kind === 'dogs' && style === 0 ? 1.15 : ally.kind === 'dogs-white' ? 0.88 : 1;
+        const dmgScale = ally.kind === 'dogs' && style === 0 ? 1.12 : ally.kind === 'dogs-white' ? 0.88 : 1;
         const push =
           ally.kind === 'elephant'
             ? ally.facing * 56
             : ally.kind === 'toad' || (ally.kind === 'dogs-white' && style === 1)
               ? 0
               : ally.kind === 'dogs' && style === 0
-                ? ally.facing * 48
+                ? ally.facing * 44
                 : ally.kind === 'dogs-white' && style === 2
-                  ? ally.facing * 38
-                  : ally.facing * 26;
+                  ? ally.facing * 36
+                  : ally.facing * 24;
         const stun =
           ally.kind === 'rabbits' ? 30 : ally.kind === 'serpent' ? 42 : ally.kind === 'dogs' && style === 3 ? 24 : ally.kind === 'nue' && style === 1 ? 22 : 14;
         const power = ally.kind === 'elephant' || (ally.kind === 'dogs' && (style === 0 || style === 3)) ? 'heavy' : 'medium';
@@ -1567,7 +1604,7 @@ export class Battle {
             progress: 0,
             facing: ally.facing,
           },
-          16,
+          isHunter ? 24 : 16,
         );
       }
     }
@@ -1753,7 +1790,7 @@ export class Battle {
     }
   }
 
-  private hitEnemy(target: EnemyUnit, amount: number, color: string, push: number, stun: number, hit: HitDetails): void {
+  private hitEnemy(target: EnemyUnit, amount: number, color: string, push: number, stun: number, hit: HitDetails): boolean {
     const contactX = target.x;
     const boss = this.isBoss(target);
     const recovering = boss && target.pose === 'recover' && target.move !== null;
@@ -1762,7 +1799,7 @@ export class Battle {
     const output = technique ? TECHNIQUE_DAMAGE_SCALE * (1 + this.upgradeRank('output') * 0.12) : 1;
     const rate = hit.rupture === true ? 1 : (this.state.frame < this.buffUntil ? 1.3 : 1) * (1 + recoveryBonus) * output;
     if (boss && this.state.config.mode === 'duel' && this.tryBossEvade(target, amount, rate, push, hit)) {
-      return;
+      return false;
     }
     const damage = amount === 0 ? 0 : Math.max(1, Math.round(amount * rate));
     target.hp = Math.max(0, target.hp - damage);
@@ -1825,6 +1862,7 @@ export class Battle {
       if (target.hp === 0) this.recordEndlessDefeat(target, boss, hit.rupture === true);
     }
     this.maybeTriggerBossPhase2(target, boss);
+    return true;
   }
 
   private tryBossEvade(target: EnemyUnit, amount: number, rate: number, push: number, hit: HitDetails): boolean {
@@ -2197,7 +2235,12 @@ export class Battle {
       dashCooldown: 45,
       dashTimer: 0,
       dashVx: 0,
+      normalStreak: 0,
+      normalStreakUntil: 0,
     });
+    if (isBossTechniqueSource(kind) && this.state.config.mode !== 'duel') {
+      this.queueEntrance('boss', kind);
+    }
   }
 
   private passGate(): void {
@@ -2220,6 +2263,8 @@ export class Battle {
     delete state.player.movement;
     state.hazards = [];
     delete state.bossCue;
+    delete state.entranceCue;
+    this.entranceQueue = [];
     this.visuals = [];
     this.followThroughs = [];
     this.fields = [];
@@ -2746,27 +2791,65 @@ export class Battle {
   }
 
   private publishEffects(): void {
-    const summons: Effect[] = this.companions.map((ally) => ({
-      id: ally.id,
-      x: ally.x - 42,
-      y: ally.y - 79,
-      w: 84,
-      h: 79,
-      kind: 'summon',
-      color: ally.color,
-      summon: ally.kind,
-      facing: ally.facing,
-      progress: ally.age / ally.life,
-      skillId: ally.skillId,
-      summonAnimation: {
-        age: ally.age,
-        motion: companionMotion(ally),
-        style: ally.attackStyle,
-        ...(ally.strikeAge > 0 ? { progress: clamp((ally.strikeAge - 1) / 8, 0, 1) } : {}),
-        ...(ally.vanishAge !== undefined ? { vanishing: clamp(ally.vanishAge / SUMMON_VANISH_FRAMES, 0, 1) } : {}),
-      },
-    }));
+    const summons: Effect[] = this.companions.map((ally) => {
+      const timing = summonTiming(ally.kind);
+      const motion = companionMotion(ally);
+      const progress =
+        ally.strikeAge > 0
+          ? motion === 'recover'
+            ? clamp((ally.strikeAge - timing.strike) / Math.max(1, timing.total - timing.strike), 0, 1)
+            : clamp((ally.strikeAge - 1) / Math.max(1, timing.strike), 0, 1)
+          : undefined;
+      return {
+        id: ally.id,
+        x: ally.x - 42,
+        y: ally.y - 79,
+        w: 84,
+        h: 79,
+        kind: 'summon',
+        color: ally.color,
+        summon: ally.kind,
+        facing: ally.facing,
+        progress: ally.age / ally.life,
+        skillId: ally.skillId,
+        summonAnimation: {
+          age: ally.age,
+          motion,
+          style: ally.attackStyle,
+          ...(progress === undefined ? {} : { progress }),
+          ...(ally.vanishAge !== undefined ? { vanishing: clamp(ally.vanishAge / SUMMON_VANISH_FRAMES, 0, 1) } : {}),
+        },
+      };
+    });
     this.state.effects = [...this.visuals, ...summons];
+  }
+
+  private queueEntrance(side: 'hero' | 'boss', actorId: HeroId | BossId): void {
+    const alreadyQueued = this.entranceQueue.some((item) => item.side === side && item.actorId === actorId);
+    const alreadyActive = this.state.entranceCue?.side === side && this.state.entranceCue.actorId === actorId;
+    if (!alreadyQueued && !alreadyActive) {
+      this.entranceQueue.push({ side, actorId });
+    }
+  }
+
+  private tickEntrance(): void {
+    const state = this.state;
+    if (state.entranceCue !== undefined && state.frame - state.entranceCue.frame > state.entranceCue.duration) {
+      delete state.entranceCue;
+    }
+    if (state.entranceCue === undefined && this.entranceQueue.length > 0 && state.phase === 'fight') {
+      const next = this.entranceQueue.shift();
+      if (next !== undefined) {
+        state.entranceCue = {
+          id: this.entranceNextId++,
+          side: next.side,
+          actorId: next.actorId,
+          frame: state.frame,
+          duration: ENTRANCE_DURATION_FRAMES,
+        };
+        this.cues.push({ kind: 'entrance', side: next.side, actorId: next.actorId });
+      }
+    }
   }
 
   private show(notice: string, frames: number): void {

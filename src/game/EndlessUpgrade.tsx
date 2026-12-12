@@ -55,11 +55,10 @@ export function EndlessUpgrade({ run, onSelect, onPause }: { run: EndlessState; 
           </button>
         </header>
         <div className="upgrade-choices">
-          {run.choices.map((id, index) => {
+          {run.choices.map((id) => {
             const upgrade = UPGRADES[id];
             const Icon = icons[upgrade.style];
             const rank = run.upgrades[id] ?? 0;
-            const key = String(index + 1);
             return (
               <button
                 key={id}
@@ -67,14 +66,12 @@ export function EndlessUpgrade({ run, onSelect, onPause }: { run: EndlessState; 
                 className="upgrade-choice"
                 data-testid={`upgrade-choice-${id}`}
                 data-style={upgrade.style}
-                aria-keyshortcuts={key}
                 onClick={() => {
                   onSelect(id);
                 }}
               >
                 <span className="upgrade-choice-mark">
                   <Icon size={20} aria-hidden="true" />
-                  <kbd aria-hidden="true">{key}</kbd>
                 </span>
                 <strong>{upgrade.title}</strong>
                 <span>{upgrade.description}</span>

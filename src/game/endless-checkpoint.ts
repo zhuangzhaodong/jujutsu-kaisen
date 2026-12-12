@@ -32,9 +32,7 @@ type ResumedRun = RunConfig & { mode: 'endless' };
 export function checkpointConfig(checkpoint: EndlessCheckpoint): ResumedRun {
   const { heroId, stageId } = checkpoint;
   const hero = HEROES[heroId];
-  const swapped = hero.alternatives?.find(({ id }) => id === checkpoint.loadout[1]);
-  const loadout = hero.skills.map((skill, slot) => (slot === 1 && swapped !== undefined ? swapped : skill));
-  return { heroId, stageId, loadout, mode: 'endless' };
+  return { heroId, stageId, loadout: [...hero.skills], mode: 'endless' };
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -93,11 +91,7 @@ function parseCheckpointRecord(stored: unknown): EndlessCheckpoint | null {
   )
     return null;
 
-  const loadout = hero.skills.map((skill, i) => {
-    const id = rawLoadout[i];
-    if (i === 1 && hero.alternatives?.some((alternative) => alternative.id === id) === true && typeof id === 'string') return id;
-    return skill.id;
-  });
+  const loadout = hero.skills.map((skill) => skill.id);
   const upgrades: EndlessCheckpoint['upgrades'] = {};
   for (const id of UPGRADE_IDS) {
     const rank = rawUpgrades[id];

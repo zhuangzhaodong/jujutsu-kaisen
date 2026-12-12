@@ -53,26 +53,43 @@ export class HitSfxSynth {
     // Map sfxGainDb (6..10 dB above whiff baseline) cleanly onto each bus.
     const gainBoost = profile.sfxGainDb - 10;
 
-    // 1. Low band (60–120 Hz): impact punch body + compressor
-    const baseLowHz = tier === 'ultimate' ? 68 : tier === 'heavy' ? 76 : tier === 'medium' ? 92 : 108;
-    const lowDur = tier === 'ultimate' ? 0.14 : tier === 'heavy' ? 0.11 : tier === 'medium' ? 0.08 : 0.055;
-    rig.lowBus.volume.value = -5 + gainBoost;
+    // 1. Low band (60–120 Hz): meaty fist punch body vs tight blade impact + compressor
+    const isFist = material === 'fist';
+    const isBlade = material === 'blade';
+    const baseLowHz = isFist
+      ? tier === 'heavy' || tier === 'ultimate'
+        ? 66
+        : tier === 'medium'
+          ? 80
+          : 94
+      : tier === 'ultimate'
+        ? 68
+        : tier === 'heavy'
+          ? 76
+          : tier === 'medium'
+            ? 92
+            : 108;
+    const lowDur = isFist ? (tier === 'heavy' ? 0.13 : 0.085) : tier === 'ultimate' ? 0.14 : tier === 'heavy' ? 0.11 : tier === 'medium' ? 0.08 : 0.055;
+    rig.lowBus.volume.value = (isFist ? -2.2 : isBlade ? -6.5 : -5) + gainBoost;
     rig.lowSynth.triggerAttackRelease(baseLowHz * jitter, lowDur);
 
-    // 2. Mid band (2–4 kHz): material collision / shatter / blade ring
-    const midFreq = material === 'blade' ? 3600 : material === 'lightning' ? 3200 : material === 'heavy' ? 2250 : material === 'blood' ? 2100 : 2750;
+    // 2. Mid band (2–4 kHz): fist leather/bone smack vs metallic katana ring & shatter
+    const midFreq = isBlade ? 3750 : isFist ? 1850 : material === 'lightning' ? 3200 : material === 'heavy' ? 2250 : material === 'blood' ? 2100 : 2750;
     rig.midFilter.frequency.value = midFreq * jitter;
-    rig.midBus.volume.value = -9 + gainBoost;
-    rig.midNoise.triggerAttackRelease(tier === 'light' ? 0.045 : 0.085);
-    if (material === 'blade' || material === 'lightning') {
-      rig.midPing.triggerAttackRelease((material === 'blade' ? 2450 : 2950) * jitter, 0.055);
+    rig.midBus.volume.value = (isBlade ? -6.5 : isFist ? -7.2 : -9) + gainBoost;
+    rig.midNoise.triggerAttackRelease(isFist ? 0.055 : tier === 'light' ? 0.045 : 0.085);
+    if (isBlade || material === 'lightning') {
+      rig.midPing.triggerAttackRelease((isBlade ? 2680 : 2950) * jitter, isBlade ? 0.07 : 0.055);
+    } else if (isFist) {
+      // Short percussive bone-knuckle pop on fist impacts.
+      rig.midPing.triggerAttackRelease(340 * jitter, 0.032);
     }
 
-    // 3. High band (>8 kHz): crisp air-slice / razor zing / spark hiss
-    const highFreq = material === 'blade' ? 9600 : material === 'lightning' ? 10400 : 8600;
+    // 3. High band (>8 kHz): crisp blade steel-zing vs sharp air-crack
+    const highFreq = isBlade ? 9800 : material === 'lightning' ? 10400 : isFist ? 8200 : 8600;
     rig.highFilter.frequency.value = highFreq * jitter;
-    rig.highBus.volume.value = (material === 'blade' || material === 'lightning' ? -11 : -15) + gainBoost;
-    rig.highNoise.triggerAttackRelease(tier === 'light' ? 0.032 : 0.062);
+    rig.highBus.volume.value = (isBlade ? -8.5 : material === 'lightning' ? -10.5 : isFist ? -13 : -15) + gainBoost;
+    rig.highNoise.triggerAttackRelease(isBlade ? 0.068 : tier === 'light' ? 0.032 : 0.062);
   }
 
   dispose(): void {

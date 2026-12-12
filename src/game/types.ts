@@ -48,7 +48,6 @@ export interface HeroInfo {
   speed: number;
   attackRange: number;
   skills: readonly Skill[];
-  alternatives?: readonly Skill[];
 }
 export interface StageInfo {
   id: StageId;
@@ -186,7 +185,15 @@ export type BattleSoundEvent =
   | { kind: 'voice'; pose: Pose }
   | { kind: 'technique'; cue: TechniqueSoundCue }
   | { kind: 'enemyWarning' | 'enemyRelease'; enemy: EnemyKind; enemyId: number; technique: number | undefined; warningFrames: number }
+  | { kind: 'entrance'; side: 'hero' | 'boss'; actorId: HeroId | BossId }
   | { kind: 'guard' | 'bossDodge' | 'landing' | 'reward' | 'gate' | 'bossPhase' };
+export interface EntranceCue {
+  id: number;
+  side: 'hero' | 'boss';
+  actorId: HeroId | BossId;
+  frame: number;
+  duration: number;
+}
 export interface DomainSlash {
   fromX: number;
   fromY: number;
@@ -236,4 +243,5 @@ export interface BattleState {
   gateX: number;
   notice: string;
   bossCue?: { enemyId: number; title: string; frame: number; warning: number };
+  entranceCue?: EntranceCue;
 }

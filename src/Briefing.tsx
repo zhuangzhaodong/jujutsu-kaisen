@@ -4,6 +4,7 @@ import menuArt from '@/assets/menu/night-rift.webp';
 import { HEROES } from '@/game/data';
 import type { EndlessCheckpoint } from '@/game/endless-checkpoint';
 import type { HeroInfo } from '@/game/types';
+import { HomeBackdropCanvas } from './HomeBackdropCanvas';
 import { HERO_PORTRAITS } from './portraits';
 
 export type MenuScreen = 'home' | 'duel' | 'stages';
@@ -38,6 +39,7 @@ export function Briefing({
   return (
     <main className="briefing" data-screen={screen}>
       <img className="briefing-art" src={menuArt} alt="" />
+      {screen === 'home' && <HomeBackdropCanvas reducedMotion={reducedMotion} />}
       <div className="briefing-shell">
         <header className="briefing-header">
           <div className="game-brand">

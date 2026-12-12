@@ -1,4 +1,3 @@
-import { drawNormalAttackVfx } from './normal-attack-trace';
 import { drawContactImpact, drawSkillBackdrop, drawSkillEffect, drawSkillWindup, drawSummonAura } from './skill-effects';
 import { drawHeroScreenOverlay } from './hero-overlays';
 import { drawBlueWarpTrail } from './lapse-blue-effects';
@@ -8,6 +7,7 @@ import { GOJO_DOMAIN_BLITZ_END, GOJO_DOMAIN_BLITZ_START } from './gojo-domain-fi
 import { CURSES, HEROES, STAGES } from './data';
 import { drawBossSprite, isBossSprite, preloadBossSprites } from './boss-sprites';
 import { drawBossCutin } from './boss-cutin';
+import { drawEntranceCutin, preloadEntrancePortraits } from './entrance-cutin';
 import { BossGaits } from './boss-gait';
 import { ActorFlash, type CombatFeedback } from './combat-feedback';
 import { drawCreatureSprite, preloadCreatureSprites, type CreatureSpriteMotion } from './creature-sprites';
@@ -1931,9 +1931,6 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
     drawActorFrame(c, config.heroId, fallback, artFrame, props);
   }
   c.restore();
-  if (pose !== null && pose.action === 'attack' && releaseAge > 0 && releaseAge <= pose.active + 3) {
-    drawNormalAttackVfx(c, config.heroId, x, y, facing, pose.combo ?? 1, clamp((releaseAge - 1) / Math.max(1, pose.active + 2), 0, 1), reducedMotion);
-  }
   if (player.guard > 0) {
     glow(c, x, y - 43, 52, '#5cbdf4', 0.33);
     ring(c, x, y - 46, 35, 48, '#86e5ff', 1.7, -Math.sin(frame * 0.038) * 0.24);
@@ -2149,8 +2146,10 @@ export class Renderer {
       return summon === undefined ? [] : [summon];
     });
     const bossList: EnemyKind[] = stageId === undefined || endless ? enemies : duelBoss !== undefined ? [duelBoss] : [STAGES[stageId].boss];
+    const entranceBosses = bossList.filter((kind): kind is Extract<EnemyKind, 'sukuna' | 'mahito' | 'hanami' | 'kenjaku' | 'calamity'> => isBossSprite(kind));
     await Promise.all([
       this.heroSprites.preload(heroId),
+      preloadEntrancePortraits(heroId, entranceBosses),
       preloadUltimatePlate(heroId),
       preloadSkillTextures(loadout),
       preloadCreatureSprites([...enemies, ...summons]),
@@ -2279,6 +2278,7 @@ export class Renderer {
     drawLimitlessScreenOverlay(c, state, camera, W, H, reducedMotion);
     drawHeroScreenOverlay(c, state, camera, W, H, reducedMotion);
     drawBossCutin(c, state, reducedMotion);
+    drawEntranceCutin(c, state, W, reducedMotion);
   }
 
   private drawFallen(c: CanvasRenderingContext2D, state: BattleState, reducedMotion: boolean): void {

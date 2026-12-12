@@ -105,16 +105,16 @@ function frameIndex(id: CreatureId, motion: CreatureSpriteMotion, age: number, p
     const p = progress ?? 0.5;
     switch (motion) {
       case 'idle':
-        return Math.floor(age / 12) % 2;
+        return Math.floor(age / 16) % 2;
       case 'walk':
       case 'run':
-        return DOG_RUN_CYCLE_16[Math.floor(age / 4) % DOG_RUN_CYCLE_16.length] ?? 2;
+        return DOG_RUN_CYCLE_16[Math.floor(age / 6) % DOG_RUN_CYCLE_16.length] ?? 2;
       case 'warn':
         return style === 0 ? 6 : style === 1 ? 9 : style === 2 ? 11 : 13;
       case 'strike':
-        if (style === 0) return p < 0.45 ? 7 : 8;
-        if (style === 1) return p < 0.35 ? 9 : 10;
-        if (style === 2) return 12;
+        if (style === 0) return p < 0.46 ? 7 : 8;
+        if (style === 1) return p < 0.4 ? 9 : 10;
+        if (style === 2) return p < 0.32 ? 11 : 12;
         return p < 0.48 ? 14 : 15;
       case 'recover':
         if (p >= 0.65) return 0;
@@ -126,16 +126,18 @@ function frameIndex(id: CreatureId, motion: CreatureSpriteMotion, age: number, p
   }
   if (frameCount >= 12) {
     const s = style % 3;
+    const p = progress ?? 0.5;
     switch (motion) {
       case 'idle':
-        return id === 'nue' ? Math.floor(age / 5) % 4 : Math.floor(age / 14) % 2;
+        return id === 'nue' ? Math.floor(age / 7) % 4 : Math.floor(age / 16) % 2;
       case 'walk':
       case 'run':
-        if (id === 'nue') return Math.floor(age / 4) % 4;
-        return DOG_RUN_CYCLE_12[Math.floor(age / 4) % DOG_RUN_CYCLE_12.length] ?? 2;
+        if (id === 'nue') return Math.floor(age / 6) % 4;
+        return DOG_RUN_CYCLE_12[Math.floor(age / 6) % DOG_RUN_CYCLE_12.length] ?? 2;
       case 'warn':
         return s === 0 ? 6 : s === 1 ? 8 : 10;
       case 'strike':
+        if (p < 0.24) return s === 0 ? 6 : s === 1 ? 8 : 10;
         return s === 0 ? 7 : s === 1 ? 9 : 11;
       case 'recover':
         if (progress !== undefined && progress >= 0.65) return 0;
@@ -236,7 +238,7 @@ export function drawCreatureSprite(
     }
   } else if (id === 'nue' && !reducedMotion) {
     if (motion === 'walk' || motion === 'idle') {
-      context.translate(0, 3.2 * Math.sin((age * Math.PI) / 8));
+      context.translate(0, 3.2 * Math.sin((age * Math.PI) / 12));
     } else if (motion === 'strike' && style === 0) {
       context.rotate(0.14);
     } else if (motion === 'strike' && style === 2) {

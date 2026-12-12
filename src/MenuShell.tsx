@@ -112,16 +112,7 @@ export function MenuShell({
         )}
       </Briefing>
       {switcherOpen && (
-        <HeroSwitcherModal
-          profile={profile}
-          loadout={loadout}
-          checkpoints={checkpoints}
-          onSelectHero={onSwitchHero}
-          onSelectSummon={(id) => {
-            onSaveProfile({ ...profile, summon: id });
-          }}
-          onClose={onCloseSwitcher}
-        />
+        <HeroSwitcherModal profile={profile} loadout={loadout} checkpoints={checkpoints} onSelectHero={onSwitchHero} onClose={onCloseSwitcher} />
       )}
     </>
   );

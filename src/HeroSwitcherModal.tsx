@@ -11,11 +11,10 @@ interface HeroSwitcherModalProps {
   loadout: readonly Skill[];
   checkpoints: EndlessCheckpointsByHero;
   onSelectHero: (id: HeroId) => void;
-  onSelectSummon: (id: string) => void;
   onClose: () => void;
 }
 
-export function HeroSwitcherModal({ profile, loadout, checkpoints, onSelectHero, onSelectSummon, onClose }: HeroSwitcherModalProps) {
+export function HeroSwitcherModal({ profile, loadout, checkpoints, onSelectHero, onClose }: HeroSwitcherModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const hero = HEROES[profile.hero];
 
@@ -101,7 +100,7 @@ export function HeroSwitcherModal({ profile, loadout, checkpoints, onSelectHero,
             </div>
 
             <div className="fighter-techniques">
-              {loadout.map((skill, index) => (
+              {loadout.map((skill) => (
                 <article key={skill.id}>
                   <span className="seal" style={{ color: skill.color }}>
                     <Sparkles size={14} aria-hidden="true" />
@@ -111,35 +110,15 @@ export function HeroSwitcherModal({ profile, loadout, checkpoints, onSelectHero,
                     <small>{skill.description}</small>
                   </div>
                   <span className="skill-cost" title="咒力消耗">
-                    {['U', 'I', 'O', 'P'][index]} · {skill.cost}
+                    咒力 {skill.cost}
                   </span>
                 </article>
               ))}
-              {hero.alternatives !== undefined && hero.alternatives.length > 0 && (
-                <label className="summon-option">
-                  第二式神
-                  <select
-                    value={profile.summon}
-                    data-testid="select-shikigami"
-                    onChange={(event) => {
-                      onSelectSummon(event.target.value);
-                    }}
-                  >
-                    <option value="">{hero.skills[1]?.name}</option>
-                    {hero.alternatives.map((skill) => (
-                      <option key={skill.id} value={skill.id}>
-                        {skill.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
             </div>
           </section>
         </div>
 
         <footer className="hero-switcher-foot">
-          <span className="key-hint">移动 A/D · 普攻 J · 跳跃 K · 术式 U/I/O/P</span>
           <button type="button" className="primary" data-testid="confirm-hero-switcher" onClick={onClose}>
             <Check size={16} aria-hidden="true" /> 确认出战
           </button>

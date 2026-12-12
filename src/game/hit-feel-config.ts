@@ -1,7 +1,7 @@
 import type { BattleHit } from './types';
 
 export type HitTier = 'light' | 'medium' | 'heavy' | 'ultimate';
-export type HitMaterial = 'blade' | 'lightning' | 'cursed' | 'heavy' | 'blood';
+export type HitMaterial = 'blade' | 'fist' | 'lightning' | 'cursed' | 'heavy' | 'blood';
 
 export interface HitFeedbackProfile {
   readonly hitstopMs: number;
@@ -97,15 +97,16 @@ export function resolveHitTier(hit: Pick<BattleHit, 'power' | 'skillId' | 'ultim
   return hit.power;
 }
 
-export function resolveHitMaterial(hit: Pick<BattleHit, 'skillId' | 'source' | 'outgoing' | 'power'>): HitMaterial {
+export function resolveHitMaterial(hit: Pick<BattleHit, 'skillId' | 'source' | 'outgoing' | 'power' | 'heroId'>): HitMaterial {
   const id = hit.skillId ?? '';
   if (!hit.outgoing) return 'blood';
+  if (hit.source === 'normal') return hit.heroId === 'yuta' ? 'blade' : 'fist';
   if (id.startsWith('yuta-') && id !== 'yuta-speech') return 'blade';
   if (id === 'gojo-domain') return 'blade';
   if (id === 'megumi-nue' || id === 'megumi-combination') return 'lightning';
   if (id === 'gojo-red' || id === 'gojo-purple' || id === 'gojo-unlimited-purple' || id === 'geto-uzumaki' || id === 'geto-charge') return 'heavy';
   if (hit.source === 'skill' || hit.source === 'summon') return 'cursed';
-  return hit.power === 'heavy' ? 'heavy' : 'blade';
+  return hit.power === 'heavy' ? 'heavy' : 'fist';
 }
 
 export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit' | 'source' | 'heroId'>): string {
@@ -151,12 +152,7 @@ export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit'
       return '#ffcce8';
     default:
       if (!hit.outgoing) return '#ff6b8b';
-      if (hit.source === 'normal') {
-        if (hit.heroId === 'yuta') return '#e6edf6';
-        if (hit.heroId === 'megumi') return '#343a48';
-        if (hit.heroId === 'geto') return '#4c425c';
-        return '#4f5a74';
-      }
+      if (hit.source === 'normal') return hit.heroId === 'yuta' ? '#ffffff' : '#f2f6ff';
       return '#ffd6a9';
   }
 }

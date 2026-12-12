@@ -278,7 +278,7 @@ const burstAt = GOJO_PURPLE_BURST_FRAME / GOJO_PURPLE_CONTACT_FRAMES;
 
 export function drawHollowFireBackdrop(c: Canvas, fx: Effect, reduced: boolean): void {
   if (fx.waveGround !== undefined) {
-    drawPurpleGroundPlow(c, fx, fx.waveGround, fx.waveHead?.x ?? fx.waveContact?.x, reduced);
+    drawPurpleGroundPlow(c, fx, fx.waveGround, reduced);
   }
   const contact = fx.waveContact;
   if (contact === undefined || contact.progress < burstAt) return;

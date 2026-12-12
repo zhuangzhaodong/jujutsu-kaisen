@@ -5,6 +5,7 @@
   background: #0b0c18;
 }
 .briefing-art,
+.briefing-fx,
 .briefing::before {
   position: fixed;
   inset: 0;
@@ -1194,13 +1195,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
   border-top: 1px solid #a9b2f528;
   padding-top: 10px;
-}
-.hero-switcher-foot .key-hint {
-  margin-top: 0;
 }
 .hero-switcher-foot .primary {
   display: inline-flex;
