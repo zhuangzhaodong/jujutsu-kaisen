@@ -53,7 +53,7 @@ float fbm(vec2 p) {
   return v;
 }
 
-// Soft misty backlit rain streak (silky feathered veil, gentle & atmospheric).
+// Delicate misty backlit rain threads (fine, soft, atmospheric — never thick bands or hard lines).
 float rainLayer(vec2 uv, float scaleX, float scaleY, float speed, float tilt, float t, float seedOffset) {
   vec2 p = uv;
   p.x += p.y * tilt;
@@ -65,16 +65,16 @@ float rainLayer(vec2 uv, float scaleX, float scaleY, float speed, float tilt, fl
   vec2 f = fract(p);
 
   float h = hash21(cell + seedOffset);
-  if (h < 0.44) return 0.0;
+  if (h < 0.56) return 0.0;
 
-  float xPos = 0.16 + 0.68 * hash21(cell + seedOffset + 19.3);
+  float xPos = 0.18 + 0.64 * hash21(cell + seedOffset + 19.3);
   float dx = abs(f.x - xPos);
-  float width = 0.068 + 0.055 * fract(h * 17.3);
+  float width = 0.022 + 0.018 * fract(h * 17.3);
   float across = exp(-(dx * dx) / (width * width));
 
-  // Tapered misty drop: fades smoothly at top and softly near bottom.
-  float along = smoothstep(0.05, 0.68, f.y) * (1.0 - smoothstep(0.84, 0.99, f.y));
-  float shimmer = 0.65 + 0.35 * sin(t * 2.4 + h * 42.0);
+  // Delicate tapered drizzle droplet fading smoothly at both ends.
+  float along = smoothstep(0.10, 0.70, f.y) * (1.0 - smoothstep(0.84, 0.98, f.y));
+  float shimmer = 0.62 + 0.38 * sin(t * 2.2 + h * 42.0);
   return across * along * shimmer;
 }
 
@@ -100,8 +100,8 @@ void main() {
     float n1 = noise(vec2(safeUv.x * 24.0, safeUv.y * 54.0 - t * 1.3));
     float n2 = noise(vec2(safeUv.x * 40.0 + t * 0.65, safeUv.y * 86.0 + t * 1.7));
     float ripWave = sin((n1 * 6.2831) + t * 2.9) * 0.5 + sin((n2 * 6.2831) - t * 2.2) * 0.5;
-    puddleUv.x += ripWave * 0.0032 * puddleZone;
-    puddleUv.y += (n2 - 0.5) * 0.0020 * puddleZone;
+    puddleUv.x += ripWave * 0.0028 * puddleZone;
+    puddleUv.y += (n2 - 0.5) * 0.0016 * puddleZone;
   }
 
   // 2. Seamless COUNTER-CLOCKWISE animation of the actual painted black hole in night-rift.webp.
@@ -121,20 +121,20 @@ void main() {
 
   if (vortexMask > 0.001 && uReduced < 0.5) {
     vec2 dir = d / max(r, 0.001);
-    // In top-down UV (+x right, +y down), atan(d.y, d.x) increases CLOCKWISE.
-    // Therefore:
+    // In top-down UV (+x right, +y down):
     //   ccwTan = vec2(dir.y, -dir.x) points COUNTER-CLOCKWISE;
-    //   sampling thetaSrc = theta + omega * t (omega > 0) rotates pixels COUNTER-CLOCKWISE!
+    //   sampling thetaSrc = theta + omega * t (constant omega > 0) rotates original brushstrokes
+    //   smoothly COUNTER-CLOCKWISE with ZERO concentric shear windup!
     vec2 ccwTan = vec2(dir.y, -dir.x);
     vec2 inward = -dir;
     float theta = atan(d.y, d.x);
 
     // 2a. Outer flame wisps: seamless dual-phase CCW flow-map advection of the original purple flames.
-    float swirlSpeed = vortexMask * (0.55 + 0.85 * exp(-r * 5.2)) * smoothstep(0.012, 0.06, r);
-    vec2 flow = (ccwTan * 0.25 + inward * 0.048) * swirlSpeed;
+    float swirlSpeed = vortexMask * (0.52 + 0.76 * exp(-r * 5.0)) * smoothstep(0.015, 0.065, r);
+    vec2 flow = (ccwTan * 0.22 + inward * 0.04) * swirlSpeed;
     vec2 flowUv = vec2(flow.x / ASPECT, flow.y);
 
-    float cycle = t * 0.42;
+    float cycle = t * 0.38;
     float p0 = fract(cycle);
     float p1 = fract(cycle + 0.5);
     float blendW = abs(2.0 * p0 - 1.0);
@@ -144,71 +144,71 @@ void main() {
       blendW
     );
 
-    // 2b. Inner circular vortex & glowing purple flame crown: true continuous 360-deg CCW rotation!
-    float innerMask = (1.0 - smoothstep(0.098, 0.152, r)) * archSafe;
+    // 2b. Inner black-hole vortex: rigid constant-omega 360-deg CCW rotation with organic feathered edge!
+    float organicEdge = 0.128 + 0.016 * sin(theta * 3.0 + t * 0.9) + 0.010 * cos(theta * 2.0 - t * 0.6);
+    float innerMask = (1.0 - smoothstep(organicEdge - 0.048, organicEdge + 0.022, r)) * archSafe;
     if (innerMask > 0.001) {
-      float omega = mix(0.68, 0.34, smoothstep(0.025, 0.145, r));
-      float breathe = 1.0 + 0.032 * sin(t * 1.45 - r * 20.0);
-      float rSample = clamp(r * breathe, 0.001, 0.152);
-      vec3 rotA = texture2D(uTex, polarToUv(rSample, theta + t * omega)).rgb;
-      vec3 rotB = texture2D(uTex, polarToUv(rSample * 0.96, theta + t * (omega * 0.62) + 2.094)).rgb;
-      float coreMix = (1.0 - smoothstep(0.03, 0.105, r)) * 0.36;
-      vec3 rotCol = mix(rotA, max(rotA, rotB * 0.92), coreMix);
+      float omega = 0.42;
+      float breathe = 1.0 + 0.018 * sin(t * 1.35 - r * 14.0);
+      float rSample = clamp(r * breathe, 0.001, 0.145);
+      // Bounded subtle spiral phase offset (never grows with t -> zero concentric banding forever!)
+      float mildSpiral = 0.28 * (1.0 - smoothstep(0.0, 0.14, r));
+      vec3 rotCol = texture2D(uTex, polarToUv(rSample, theta + t * omega + mildSpiral)).rgb;
       col = mix(flowCol, rotCol, innerMask);
     } else {
       col = flowCol;
     }
 
-    // Counter-clockwise spiral energy pulse inside the painting's own violet/cyan luminosity.
-    float ccwWave = 0.5 + 0.5 * sin(theta * 3.0 + t * 2.6 - r * 26.0);
-    float violetEnergy = smoothstep(0.14, 0.58, col.b * 0.72 + col.r * 0.40 - col.g * 0.24);
-    col += vec3(0.13, 0.07, 0.28) * violetEnergy * vortexMask * ccwWave;
+    // Subtle counter-clockwise luminous wave along the painting's own violet/blue flame energy.
+    float ccwWave = 0.5 + 0.5 * sin(theta * 3.0 + t * 2.1 - r * 18.0);
+    float violetEnergy = smoothstep(0.16, 0.60, col.b * 0.72 + col.r * 0.40 - col.g * 0.24);
+    col += vec3(0.09, 0.05, 0.20) * violetEnergy * vortexMask * ccwWave;
 
-    // Subtle deep event-horizon breathing pulse right at the center.
-    float corePulse = (1.0 - smoothstep(0.02, 0.088, r)) * vortexMask;
-    col *= 1.0 - corePulse * (0.14 + 0.08 * sin(t * 1.8));
+    // Gentle deep event-horizon breathing right at the abyssal center.
+    float corePulse = (1.0 - smoothstep(0.018, 0.085, r)) * vortexMask;
+    col *= 1.0 - corePulse * (0.14 + 0.08 * sin(t * 1.6));
   }
 
-  // 3. Drifting FBM volumetric smoke & misty haze (烟云气息) rolling across the alley & sky.
-  float lowSmokeZone = smoothstep(0.44, 0.84, safeUv.y) * (1.0 - smoothstep(0.86, 1.0, safeUv.y));
-  float skySmokeZone = (1.0 - smoothstep(0.14, 0.56, safeUv.y)) * smoothstep(0.24, 0.82, safeUv.x);
+  // 3. Drifting FBM volumetric smoke & misty haze (烟云气息) rolling across the wet alley & sky.
+  float lowSmokeZone = smoothstep(0.46, 0.84, safeUv.y) * (1.0 - smoothstep(0.87, 1.0, safeUv.y));
+  float skySmokeZone = (1.0 - smoothstep(0.16, 0.54, safeUv.y)) * smoothstep(0.24, 0.82, safeUv.x);
 
-  float mistA = fbm(vec2(safeUv.x * 2.9 - t * 0.055, safeUv.y * 2.3 + t * 0.015));
-  float mistB = fbm(vec2(safeUv.x * 4.8 - t * 0.088 + 4.3, safeUv.y * 3.5 - t * 0.022));
-  float mistShape = smoothstep(0.30, 0.82, mistA * 0.58 + mistB * 0.42);
+  float mistA = fbm(vec2(safeUv.x * 2.9 - t * 0.052, safeUv.y * 2.3 + t * 0.014));
+  float mistB = fbm(vec2(safeUv.x * 4.8 - t * 0.082 + 4.3, safeUv.y * 3.5 - t * 0.018));
+  float mistShape = smoothstep(0.32, 0.82, mistA * 0.58 + mistB * 0.42);
 
   float portalGlow = exp(-r * 3.0);
-  vec3 alleyMistColor = mix(vec3(0.26, 0.24, 0.42), vec3(0.62, 0.46, 0.94), portalGlow * 0.76);
-  vec3 skyMistColor = mix(vec3(0.20, 0.22, 0.38), vec3(0.52, 0.40, 0.88), portalGlow * 0.85);
+  vec3 alleyMistColor = mix(vec3(0.24, 0.22, 0.38), vec3(0.56, 0.44, 0.88), portalGlow * 0.74);
+  vec3 skyMistColor = mix(vec3(0.18, 0.20, 0.34), vec3(0.48, 0.38, 0.84), portalGlow * 0.82);
 
-  float mistDensity = uReduced > 0.5 ? 0.16 : 0.31;
+  float mistDensity = uReduced > 0.5 ? 0.14 : 0.28;
   col = mix(col, alleyMistColor, mistShape * lowSmokeZone * mistDensity);
-  col += skyMistColor * mistShape * skySmokeZone * (uReduced > 0.5 ? 0.11 : 0.22);
+  col += skyMistColor * mistShape * skySmokeZone * (uReduced > 0.5 ? 0.09 : 0.18);
 
-  // 4. Soft backlit misty rain (柔和朦胧的雨, slow & atmospheric, never harsh lines).
-  float rFar = rainLayer(safeUv, 48.0, 6.8, 0.36, 0.13, t, 1.7);
-  float rMid = rainLayer(safeUv, 29.0, 4.8, 0.50, 0.15, t, 7.3);
-  float rNear = rainLayer(safeUv, 17.0, 3.3, 0.64, 0.16, t, 14.9);
+  // 4. Delicate misty backlit drizzle (细密朦胧细雨, gentle & atmospheric).
+  float rFar = rainLayer(safeUv, 108.0, 9.2, 0.38, 0.13, t, 1.7);
+  float rMid = rainLayer(safeUv, 74.0, 6.8, 0.52, 0.15, t, 7.3);
+  float rNear = rainLayer(safeUv, 48.0, 4.9, 0.66, 0.16, t, 14.9);
 
   float sceneLight = dot(col, vec3(0.299, 0.587, 0.114));
-  float rainLighting = 0.55 + 0.92 * portalGlow + 0.72 * smoothstep(0.06, 0.48, sceneLight);
-  float rightReveal = 0.56 + 0.44 * smoothstep(0.20, 0.62, safeUv.x);
+  float rainLighting = 0.45 + 0.85 * portalGlow + 0.65 * smoothstep(0.06, 0.48, sceneLight);
+  float rightReveal = 0.52 + 0.48 * smoothstep(0.22, 0.62, safeUv.x);
 
-  float rainSum = (rFar * 0.18 + rMid * 0.24 + rNear * 0.18) * rainLighting * rightReveal;
-  vec3 rainColor = mix(vec3(0.74, 0.82, 0.98), vec3(0.86, 0.74, 1.0), portalGlow * 0.68);
-  col += rainColor * rainSum * (uReduced > 0.5 ? 0.42 : 1.0);
+  float rainSum = (rFar * 0.11 + rMid * 0.15 + rNear * 0.11) * rainLighting * rightReveal;
+  vec3 rainColor = mix(vec3(0.74, 0.82, 0.98), vec3(0.86, 0.76, 1.0), portalGlow * 0.65);
+  col += rainColor * rainSum * (uReduced > 0.5 ? 0.40 : 1.0);
 
   // Expanding soft raindrop rings glimmering on the purple wet pavement puddles.
   if (puddleZone > 0.01 && uReduced < 0.5) {
-    vec2 rp = vec2(safeUv.x * 15.0, safeUv.y * 42.0);
+    vec2 rp = vec2(safeUv.x * 16.0, safeUv.y * 44.0);
     vec2 rCell = floor(rp);
     vec2 rf = fract(rp) - 0.5;
     float rh = hash21(rCell + 51.2);
-    if (rh > 0.60) {
-      float age = fract(t * (0.30 + 0.18 * fract(rh * 13.7)) + rh);
-      float ringDist = abs(length(rf * vec2(1.0, 2.2)) - age * 0.45);
-      float ring = smoothstep(0.052, 0.0, ringDist) * (1.0 - age) * (1.0 - age);
-      col += rainColor * ring * 0.30 * puddleZone;
+    if (rh > 0.64) {
+      float age = fract(t * (0.28 + 0.16 * fract(rh * 13.7)) + rh);
+      float ringDist = abs(length(rf * vec2(1.0, 2.2)) - age * 0.44);
+      float ring = smoothstep(0.048, 0.0, ringDist) * (1.0 - age) * (1.0 - age);
+      col += rainColor * ring * 0.25 * puddleZone;
     }
   }
 
