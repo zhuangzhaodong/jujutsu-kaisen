@@ -1,25 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import { createHomeBackdropWebGL } from './home-backdrop-renderer';
+import { createHomeBackdropFallback2D, createHomeBackdropWebGL, type HomeBackdropRenderer } from './home-backdrop-renderer';
 
 interface HomeBackdropCanvasProps {
   src: string;
+  active: boolean;
   reducedMotion: boolean;
 }
 
 /**
  * Full-frame GPU shader backdrop that animates the original night-rift.webp image itself
- * (counter-clockwise black hole pixel advection, drifting mist/smoke, soft backlit misty rain,
- * and wet-pavement reflection ripples) rather than pasting separate lines on top.
+ * (continuous counter-clockwise black hole rotation + flowmap, drifting mist/smoke,
+ * soft backlit misty rain, and wet-pavement reflection ripples).
+ * Stays mounted across menu tabs so returning to Home resumes instantly with zero WebGL churn.
  */
-export function HomeBackdropCanvas({ src, reducedMotion }: HomeBackdropCanvasProps) {
+export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<HomeBackdropRenderer | null>(null);
+  const loadedRef = useRef(false);
+  const activeRef = useRef(active);
+  const reducedRef = useRef(reducedMotion);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
-    const renderer = createHomeBackdropWebGL(canvas);
+    const renderer = createHomeBackdropWebGL(canvas) ?? createHomeBackdropFallback2D(canvas);
     if (renderer === null) return;
+    rendererRef.current = renderer;
 
     let cssW = 0;
     let cssH = 0;
@@ -30,49 +37,74 @@ export function HomeBackdropCanvas({ src, reducedMotion }: HomeBackdropCanvasPro
 
     const measure = () => {
       const rect = canvas.getBoundingClientRect();
-      cssW = Math.max(1, Math.round(rect.width));
-      cssH = Math.max(1, Math.round(rect.height));
+      cssW = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
+      cssH = Math.max(1, Math.round(rect.height > 0 ? rect.height : window.innerHeight));
       const rawDpr = window.devicePixelRatio;
       dpr = Math.min(rawDpr > 0 ? rawDpr : 1, 1.5);
     };
 
     const drawFrame = (timeSec: number) => {
-      renderer.render(cssW, cssH, dpr, timeSec, reducedMotion);
+      if (!loadedRef.current) return;
+      renderer.render(cssW, cssH, dpr, timeSec, reducedRef.current);
     };
 
     measure();
     const observer = new ResizeObserver(() => {
       measure();
-      if (reducedMotion) drawFrame(0);
+      if (loadedRef.current) drawFrame(startMs === 0 ? 0 : (performance.now() - startMs) / 1000);
     });
     observer.observe(canvas);
 
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      if (disposed || img.naturalWidth <= 0) return;
+    const startLoop = (img: HTMLImageElement) => {
+      if (disposed || loadedRef.current || img.naturalWidth <= 0) return;
       renderer.setImage(img);
+      loadedRef.current = true;
       measure();
       drawFrame(0);
       setReady(true);
-      if (reducedMotion) return;
       const tick = (now: number) => {
         if (disposed) return;
         if (startMs === 0) startMs = now;
-        drawFrame((now - startMs) / 1000);
+        if (activeRef.current && !reducedRef.current) {
+          drawFrame((now - startMs) / 1000);
+        }
         rafId = window.requestAnimationFrame(tick);
       };
       rafId = window.requestAnimationFrame(tick);
     };
+
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      startLoop(img);
+    };
     img.src = src;
+    if (img.complete && img.naturalWidth > 0) {
+      startLoop(img);
+    }
 
     return () => {
       disposed = true;
+      loadedRef.current = false;
       window.cancelAnimationFrame(rafId);
       observer.disconnect();
       renderer.dispose();
+      rendererRef.current = null;
     };
-  }, [src, reducedMotion]);
+  }, [src]);
 
-  return <canvas ref={canvasRef} className={ready ? 'briefing-fx ready' : 'briefing-fx'} data-testid="home-backdrop-fx" aria-hidden="true" />;
+  useEffect(() => {
+    activeRef.current = active;
+    reducedRef.current = reducedMotion;
+    if (!active || !loadedRef.current || rendererRef.current === null || canvasRef.current === null) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
+    const cssH = Math.max(1, Math.round(rect.height > 0 ? rect.height : window.innerHeight));
+    const rawDpr = window.devicePixelRatio;
+    const dpr = Math.min(rawDpr > 0 ? rawDpr : 1, 1.5);
+    rendererRef.current.render(cssW, cssH, dpr, 0, reducedMotion);
+  }, [active, reducedMotion]);
+
+  const cls = ready && active ? 'briefing-fx ready' : 'briefing-fx';
+  return <canvas ref={canvasRef} className={cls} data-testid="home-backdrop-fx" aria-hidden="true" />;
 }
