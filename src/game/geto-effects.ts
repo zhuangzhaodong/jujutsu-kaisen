@@ -1,5 +1,5 @@
+import { drawNightParadeSpirits, drawRainbowDragon } from './geto-summons-art';
 import { drawCrossStarburst, drawShockRing3D } from './limitless-sakuga';
-import { skillTexture } from './skill-textures';
 import { coil, crescent, decay, disc, easeOut, line, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 import type { Effect, Player } from './types';
 
@@ -9,15 +9,22 @@ function drawPlayfulCloudSegment(c: Canvas, x1: number, y1: number, x2: number, 
   c.save();
   c.lineCap = 'round';
   // Deep ink rim
-  line(c, x1, y1, x2, y2, '#16060e', thick + 4.4);
+  line(c, x1, y1, x2, y2, '#16060e', thick + 4.6);
   // Iconic crimson lacquered Playful Cloud rod
   line(c, x1, y1, x2, y2, '#d82236', thick);
   // Gloss highlight along rod
   line(c, x1, y1 - 1, x2, y2 - 1, '#ff9aa0', Math.max(1.2, thick * 0.32));
   // Antique gold end-caps / chain rings
-  disc(c, x1, y1, thick * 0.62, thick * 0.62, '#f6c86e');
-  disc(c, x2, y2, thick * 0.62, thick * 0.62, '#f6c86e');
+  disc(c, x1, y1, thick * 0.68, thick * 0.68, '#16060e');
+  disc(c, x1, y1, thick * 0.48, thick * 0.48, '#f6c86e');
+  disc(c, x2, y2, thick * 0.68, thick * 0.68, '#16060e');
+  disc(c, x2, y2, thick * 0.48, thick * 0.48, '#f6c86e');
   c.restore();
+}
+
+function drawPlayfulCloudChain(c: Canvas, x1: number, y1: number, x2: number, y2: number): void {
+  line(c, x1, y1, x2, y2, '#14050c', 5.2);
+  line(c, x1, y1, x2, y2, '#f6c86e', 2.4);
 }
 
 function drawUzumakiSpiralCore(c: Canvas, cx: number, cy: number, radius: number, spin: number, alpha: number, reduced: boolean): void {
@@ -77,8 +84,9 @@ export function drawGetoWindup(c: Canvas, player: Player, x: number, y: number, 
     c.scale(player.facing, 1);
     const ax = Math.cos(spin) * 28;
     const ay = Math.sin(spin) * 18;
-    drawPlayfulCloudSegment(c, -22, 10, 6, -6, 6.2);
-    drawPlayfulCloudSegment(c, 6, -6, 26 + ax * 0.4, -14 + ay * 0.4, 6.2);
+    drawPlayfulCloudSegment(c, -26, 12, 4, -4, 6.4);
+    drawPlayfulCloudChain(c, 4, -4, 10, -8);
+    drawPlayfulCloudSegment(c, 10, -8, 30 + ax * 0.42, -16 + ay * 0.42, 6.4);
     c.restore();
     drawCrossStarburst(
       c,
@@ -94,21 +102,20 @@ export function drawGetoWindup(c: Canvas, player: Player, x: number, y: number, 
       reduced,
     );
   } else if (id === 'geto-dragon') {
-    // High aerial dark-pearl curse portal tearing open for Rainbow Dragon (特级咒灵·虹龙)!
-    const px = player.x + player.facing * 36;
-    const py = player.y - 108;
+    // High aerial dark-pearl curse portal tearing open behind Geto for Rainbow Dragon (特级咒灵·虹龙)!
+    const px = player.x - player.facing * 32;
+    const py = player.y - 122;
     disc(c, px, py, 20 + build * 26, 36 + build * 44, '#0c081ee8');
     drawShockRing3D(c, px, py, 24 + build * 32, 42 + build * 48, 0.14, '#88eeff', '#fff0c8', 3.2, build * 0.94);
     drawCrossStarburst(c, px, py, (reduced ? 66 : 138) * star, (reduced ? 48 : 96) * star, 9 * star, '#70e0ff', '#ffffff', amount * 0.25, star, reduced);
   } else if (id === 'geto-parade') {
-    // Multiple pitch-black Night Parade of a Hundred Demons portals opening behind Geto!
+    // Multiple pitch-black Night Parade of a Hundred Demons portals opening strictly BEHIND Geto!
     for (let i = 0; i < 3; i++) {
-      const px = player.x - player.facing * (34 + i * 38);
-      const py = player.y - 54 - i * 34;
-      const r = (14 + build * 22) * (1 - i * 0.12);
+      const px = player.x - player.facing * (44 + i * 42);
+      const py = player.y - 60 - (i === 1 ? 46 : i === 2 ? 18 : 0);
+      const r = (14 + build * 22) * (1 - i * 0.08);
       disc(c, px, py, r * 0.72, r * 1.25, '#090314eb');
       drawShockRing3D(c, px, py, r * 0.85, r * 1.4, 0.1, '#a84cff', '#ffd89e', 2.4, build * 0.88);
-      // Glowing cursed eyes peering from inside each portal!
       disc(c, px + player.facing * 4, py - 5, 3, 2, '#ff5c72');
       disc(c, px + player.facing * 4, py + 7, 2.5, 1.8, '#e89eff');
     }
@@ -145,195 +152,93 @@ export function drawGetoWindup(c: Canvas, player: Player, x: number, y: number, 
 
 export function drawGetoRelease(c: Canvas, fx: Effect, reduced: boolean): void {
   const t = unit(fx.progress);
-  const fade = decay(t, 0.22, 0.78) ** 1.2;
+  const fade = decay(t, 0.22, 0.78) ** 1.18;
   if (fade <= 0.01) return;
 
   if (fx.skillId === 'geto-playful-cloud') {
-    // Special Grade Cursed Tool: Playful Cloud (游云) ferocious 3-section red staff whirlwind & kinetic smash!
+    // Special Grade Cursed Tool: Playful Cloud (游云) 4-beat readable articulated 3-section staff martial flurry!
     const originX = fx.facing === 1 ? fx.x : fx.x + fx.w;
     const cy = fx.y + fx.h * 0.5;
-    const span = Math.max(130, fx.w * (0.62 + 0.44 * easeOut(t * 7)));
+    const span = Math.max(142, fx.w * 0.96);
     const echo = fx.echo === true;
+    // 4 clear readable martial beats across the extended duration!
+    const beat = Math.min(3, Math.floor(t * 4));
+    const beatT = (t * 4) % 1;
+    const swing = easeOut(unit(beatT * 1.45));
+
     c.save();
     c.translate(originX, cy);
     c.scale(fx.facing, 1);
-    c.globalAlpha *= fade;
+    c.globalAlpha *= decay(t, 0.72, 0.28);
 
-    // Sweeping scarlet-gold-obsidian kinetic staff blur arcs!
-    const angles = echo ? [-0.52, 0.38] : [-0.2, 0.14];
-    for (const ang of angles) {
-      c.save();
-      c.translate(span * (echo ? 0.62 : 0.48), echo ? -8 : 2);
-      c.rotate(ang);
-      crescent(c, span * 1.06, echo ? 44 : 38, '#14050e', 0.86);
-      crescent(c, span * 1.0, echo ? 36 : 32, '#e8283e', 0.56);
-      crescent(c, span * 0.92, echo ? 26 : 22, '#ffd478', 0.26);
-      c.restore();
-    }
+    // Beat-specific sweeping kinetic crimson-gold-obsidian arc trail.
+    const arcAng = beat === 0 ? -0.44 : beat === 1 ? 0.36 : beat === 2 ? -0.18 : 0.62;
+    const arcCenter = span * (beat === 3 ? 0.66 : 0.52);
+    c.save();
+    c.translate(arcCenter, beat === 3 ? 6 : beat === 1 ? -14 : 2);
+    c.rotate(arcAng + (echo ? 0.14 : 0));
+    const arcFade = Math.sin(beatT * Math.PI) ** 0.55;
+    c.globalAlpha *= Math.max(0.25, arcFade);
+    crescent(c, span * 1.02, beat === 3 ? 46 : 36, '#14050e', 0.86);
+    crescent(c, span * 0.96, beat === 3 ? 38 : 30, '#e8283e', 0.56);
+    crescent(c, span * 0.88, beat === 3 ? 26 : 20, '#ffd478', 0.28);
+    c.restore();
 
-    // Physical 3-section Playful Cloud crimson rods & gold chains whipping through the strike!
-    const whip = easeOut(unit(t * 3.8));
-    const j0x = span * 0.18;
-    const j0y = 8 - whip * 20;
-    const j1x = span * (0.48 + whip * 0.08);
-    const j1y = echo ? -26 + whip * 32 : -18 + whip * 22;
-    const j2x = span * (0.78 + whip * 0.12);
-    const j2y = echo ? 18 - whip * 38 : -4 + whip * 12;
-    const j3x = span * (1.02 + whip * 0.08);
-    const j3y = echo ? -18 + whip * 14 : 16 - whip * 24;
-    drawPlayfulCloudSegment(c, j0x, j0y, j1x, j1y, 6.8);
-    drawPlayfulCloudSegment(c, j1x, j1y, j2x, j2y, 6.8);
-    drawPlayfulCloudSegment(c, j2x, j2y, j3x, j3y, 6.8);
+    // Articulated 3-section Playful Cloud rods + gold chains swinging with real chain-whip lag!
+    const baseAngle = beat === 0 ? -1.15 + swing * 1.85 : beat === 1 ? 0.95 - swing * 2.15 : beat === 2 ? -0.8 + swing * 1.95 : -1.45 + swing * 2.45;
+    const segLen = span * 0.33;
+    const j0x = 18;
+    const j0y = beat === 3 ? -26 + swing * 24 : 4;
+    const j1x = j0x + Math.cos(baseAngle) * segLen;
+    const j1y = j0y + Math.sin(baseAngle) * segLen * 0.72;
+    const midAngle = baseAngle + Math.sin(swing * Math.PI) * (beat % 2 === 0 ? 0.55 : -0.55);
+    const c1x = j1x + Math.cos(midAngle) * 10;
+    const c1y = j1y + Math.sin(midAngle) * 8;
+    const j2x = c1x + Math.cos(midAngle) * segLen;
+    const j2y = c1y + Math.sin(midAngle) * segLen * 0.72;
+    const tipAngle = midAngle + Math.sin(swing * Math.PI) * (beat % 2 === 0 ? 0.72 : -0.72);
+    const c2x = j2x + Math.cos(tipAngle) * 10;
+    const c2y = j2y + Math.sin(tipAngle) * 8;
+    const j3x = c2x + Math.cos(tipAngle) * segLen * 1.06;
+    const j3y = c2y + Math.sin(tipAngle) * segLen * 0.74;
+
+    drawPlayfulCloudSegment(c, j0x, j0y, j1x, j1y, 7.2);
+    drawPlayfulCloudChain(c, j1x, j1y, c1x, c1y);
+    drawPlayfulCloudSegment(c, c1x, c1y, j2x, j2y, 7.2);
+    drawPlayfulCloudChain(c, j2x, j2y, c2x, c2y);
+    drawPlayfulCloudSegment(c, c2x, c2y, j3x, j3y, 7.4);
 
     if (!reduced) c.globalCompositeOperation = 'lighter';
-    drawCrossStarburst(c, j3x, j3y, (reduced ? 76 : 156) * fade, (reduced ? 50 : 102) * fade, 12 * fade, '#ff4054', '#ffe49e', 0.18, fade, reduced);
+    drawCrossStarburst(
+      c,
+      j3x,
+      j3y,
+      (reduced ? 66 : 138) * Math.max(0.35, arcFade),
+      (reduced ? 44 : 92) * Math.max(0.35, arcFade),
+      10 * Math.max(0.35, arcFade),
+      '#ff4054',
+      '#ffe49e',
+      beat * 0.35,
+      Math.max(0.35, arcFade),
+      reduced,
+    );
+    if (beat === 3 && beatT > 0.32) {
+      const slamT = unit((beatT - 0.32) / 0.68);
+      drawShockRing3D(c, j3x, FLOOR - cy - 4, 28 + slamT * 96, 18 + slamT * 14, 0, '#ff4858', '#ffe49e', 4 * (1 - slamT), (1 - slamT) * 0.92);
+    }
     c.restore();
     return;
   }
 
   if (fx.skillId === 'geto-dragon') {
-    // Special Grade Curse: Rainbow Dragon (特级咒灵·虹龙) sweeping across the entire arena!
-    const originX = fx.facing === 1 ? fx.x : fx.x + fx.w;
-    const fly = easeOut(unit(t * 1.7));
-    const span = Math.max(320, fx.w);
-    const dragonX = originX + fx.facing * (-40 + fly * (span + 120));
-    const dragonY = FLOOR - 115 + Math.sin(t * Math.PI * 2.4) * 28;
-    const dragonFade = easeOut(unit(t * 7)) * decay(t, 0.72, 0.28);
-
-    c.save();
-    c.globalAlpha *= dragonFade;
-
-    // Iridescent pearl-cyan / lavender / gold wind tunnel trailing behind Rainbow Dragon!
-    c.save();
-    c.translate(originX, FLOOR - 102);
-    c.scale(fx.facing, 1);
-    if (!reduced) c.globalCompositeOperation = 'lighter';
-    const wakeLen = Math.max(60, Math.abs(dragonX - originX));
-    const trailGrad = c.createLinearGradient(0, 0, wakeLen, 0);
-    trailGrad.addColorStop(0, '#88eeff00');
-    trailGrad.addColorStop(0.45, '#a8e8ff66');
-    trailGrad.addColorStop(0.8, '#e8d0ff99');
-    trailGrad.addColorStop(1, '#ffffffcc');
-    c.fillStyle = trailGrad;
-    c.beginPath();
-    c.moveTo(0, -14);
-    c.quadraticCurveTo(wakeLen * 0.55, -58, wakeLen, -28);
-    c.lineTo(wakeLen, 28);
-    c.quadraticCurveTo(wakeLen * 0.55, 58, 0, 14);
-    c.closePath();
-    c.fill();
-    drawShockRing3D(c, wakeLen * 0.82, 0, 22, 62, 0, '#96eeff', '#ffffff', 3.4 * dragonFade, dragonFade * 0.85);
-    c.restore();
-
-    // Render our bespoke transparent Rainbow Dragon illustration swooping forward!
-    const img = skillTexture('geto-dragon');
-    if (img !== undefined) {
-      const drawW = 356;
-      const drawH = (drawW * img.naturalHeight) / Math.max(1, img.naturalWidth);
-      c.save();
-      c.translate(dragonX, dragonY);
-      c.scale(fx.facing, 1);
-      c.rotate(Math.cos(t * Math.PI * 2.4) * 0.09);
-      c.drawImage(img, -drawW * 0.62, -drawH * 0.5, drawW, drawH);
-      c.restore();
-    } else {
-      // Clean fallback pearlescent dragon crest if image still loading.
-      c.save();
-      c.translate(dragonX, dragonY);
-      c.scale(fx.facing, 1);
-      crescent(c, 220, 46, '#ffffff', 0.45);
-      c.restore();
-    }
-
-    drawCrossStarburst(
-      c,
-      dragonX + fx.facing * 86,
-      dragonY - 8,
-      (reduced ? 66 : 138) * dragonFade,
-      (reduced ? 48 : 98) * dragonFade,
-      10 * dragonFade,
-      '#86ecff',
-      '#fff0c8',
-      t * 3,
-      dragonFade,
-      reduced,
-    );
-    c.restore();
+    const originX = fx.castOrigin?.x ?? (fx.facing === 1 ? fx.x : fx.x + fx.w);
+    drawRainbowDragon(c, originX, FLOOR, fx.facing, Math.max(360, fx.w), t, fx.id, reduced);
     return;
   }
 
   if (fx.skillId === 'geto-parade') {
-    // Night Parade of a Hundred Demons (百鬼夜行 · 裂口女巨剪 + 咒灵群魔奔流)!
-    const cx = fx.x + fx.w * 0.5;
-    const reach = fx.w * 0.5;
-    const paradeFade = easeOut(unit(t * 6)) * decay(t, 0.76, 0.24);
-    c.save();
-    c.globalAlpha *= paradeFade;
-
-    // 1. Dark cursed fog flooding the battlefield floor!
-    const mist = c.createLinearGradient(0, FLOOR - 140, 0, FLOOR + 18);
-    mist.addColorStop(0, '#12052000');
-    mist.addColorStop(0.55, '#1d0834aa');
-    mist.addColorStop(1, '#090314e8');
-    c.fillStyle = mist;
-    c.fillRect(cx - reach, FLOOR - 140, reach * 2, 158);
-
-    // 2. Surging waves of our bespoke illustrated Night Parade (Kuchisake-Onna + Eyeball + Shadow Oni + Centipede)!
-    const paradeImg = skillTexture('geto-parade');
-    if (paradeImg !== undefined) {
-      const drawW = 330;
-      const drawH = (drawW * paradeImg.naturalHeight) / Math.max(1, paradeImg.naturalWidth);
-      const waves = reduced ? 1 : 2;
-      for (let w = 0; w < waves; w++) {
-        const cyc = (t * 1.45 + w * 0.5) % 1;
-        const alphaW = Math.sin(cyc * Math.PI) ** 0.7 * paradeFade;
-        const px = cx - fx.facing * reach * 0.65 + fx.facing * cyc * reach * 1.55;
-        const py = FLOOR - drawH * 0.52 - (w === 1 ? 26 : 6) + Math.sin(cyc * TAU) * 10;
-        c.save();
-        c.globalAlpha = alphaW * (w === 0 ? 0.96 : 0.74);
-        c.translate(px, py);
-        c.scale(fx.facing * (w === 0 ? 1 : 0.86), w === 0 ? 1 : 0.86);
-        c.drawImage(paradeImg, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
-        c.restore();
-      }
-    }
-
-    // 3. Giant spectral Kuchisake-Onna Shears (裂口女巨剪) snapping shut periodically!
-    const snapCycle = (t * 3.4) % 1;
-    const openAngle = (1 - easeOut(unit(snapCycle * 2.2))) * 0.52 + 0.04;
-    const shearX = cx + fx.facing * (reach * 0.34);
-    const shearY = FLOOR - 96;
-    c.save();
-    c.translate(shearX, shearY);
-    c.scale(fx.facing, 1);
-    c.globalAlpha = paradeFade * (snapCycle < 0.72 ? 0.94 : 0.4);
-    for (const s of [-1, 1] as const) {
-      c.save();
-      c.rotate(s * openAngle);
-      c.fillStyle = '#0c0818';
-      c.beginPath();
-      c.moveTo(-24, 0);
-      c.lineTo(106, s * 10);
-      c.lineTo(128, 0);
-      c.lineTo(16, -s * 14);
-      c.closePath();
-      c.fill();
-      c.fillStyle = '#dce4f5';
-      c.beginPath();
-      c.moveTo(-12, 0);
-      c.lineTo(104, s * 6);
-      c.lineTo(122, 0);
-      c.lineTo(18, -s * 8);
-      c.closePath();
-      c.fill();
-      c.restore();
-    }
-    if (snapCycle > 0.38 && snapCycle < 0.58) {
-      drawCrossStarburst(c, 82, 0, 128, 68, 12, '#ff4872', '#ffffff', 0, 0.95, reduced);
-    }
-    c.restore();
-
-    c.restore();
+    const originX = fx.castOrigin?.x ?? (fx.facing === 1 ? fx.x + fx.w * 0.22 : fx.x + fx.w * 0.78);
+    drawNightParadeSpirits(c, originX, FLOOR, fx.facing, Math.max(340, fx.w * 0.65), t, fx.id, reduced);
     return;
   }
 

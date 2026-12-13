@@ -145,18 +145,39 @@ export function drawYutaRelease(c: Canvas, fx: Effect, reduced: boolean): void {
   if (fade <= 0.01) return;
 
   if (fx.skillId === 'yuta-ice') {
-    // Copied Sky Manipulation: Thin Ice Breaker (薄冰破) — shattering glass space fractures & prism shards!
+    // Copied Sky Manipulation: Thin Ice Breaker (薄冰破) — Phase 1 cracks spread across warped glass space, Phase 2 shatters into shards!
     const originX = fx.facing === 1 ? fx.x : fx.x + fx.w;
     const cx = originX + fx.facing * fx.w * 0.54;
     const cy = fx.y + fx.h * 0.5;
-    const expand = easeOut(unit(t * 4.2));
+    const crackGrow = easeOut(unit(t * 2.8));
+    const shatterT = unit((t - 0.28) / 0.72);
+    const shatterExpand = easeOut(shatterT);
     const echo = fx.echo === true;
-    const radius = Math.max(92, fx.w * (echo ? 0.58 : 0.48)) * (0.45 + 0.68 * expand);
+    const radius = Math.max(96, fx.w * (echo ? 0.58 : 0.48)) * (0.42 + 0.68 * crackGrow);
 
     c.save();
     c.translate(cx, cy);
     c.scale(fx.facing, 1);
-    c.globalAlpha *= fade;
+    c.globalAlpha *= decay(t, 0.62, 0.38);
+
+    // 0. Translucent pinched glass-sky pane visible before it shatters!
+    if (shatterT < 0.45) {
+      const paneAlpha = (1 - shatterT / 0.45) * 0.55;
+      c.save();
+      c.globalAlpha *= paneAlpha;
+      c.fillStyle = '#9cf4ff44';
+      c.strokeStyle = '#e8fcff';
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.moveTo(-radius * 0.58, -radius * 0.62);
+      c.lineTo(radius * 0.48, -radius * 0.48);
+      c.lineTo(radius * 0.62, radius * 0.52);
+      c.lineTo(-radius * 0.44, radius * 0.64);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.restore();
+    }
 
     // 1. Pitch-black jagged dimensional shatter spiderweb ripped in thin air!
     c.strokeStyle = '#090b18f0';
@@ -187,19 +208,32 @@ export function drawYutaRelease(c: Canvas, fx: Effect, reduced: boolean): void {
       c.stroke();
     }
 
-    // 3. Flying faceted thin-ice glass shards exploding outward!
-    c.globalCompositeOperation = 'source-over';
-    const shardCount = reduced ? 6 : 16;
-    for (let i = 0; i < shardCount; i++) {
-      const z = seed01(fx.id * 7 + i * 23.1);
-      const a = (i / shardCount) * TAU + z * 0.4;
-      const dist = radius * (0.28 + expand * (0.55 + z * 0.55));
-      const sz = (7 + z * 11) * (1 - t * 0.35);
-      const tint = i % 3 === 0 ? '#e6fbffe0' : i % 3 === 1 ? '#6cd8ffc8' : '#b8c8ffd4';
-      drawThinIceShard(c, Math.cos(a) * dist, Math.sin(a) * dist * 0.78, sz, a + t * 4 * (i % 2 === 0 ? 1 : -1), tint);
+    // 3. Flying faceted thin-ice glass shards exploding outward in Phase 2!
+    if (shatterT > 0.01) {
+      c.globalCompositeOperation = 'source-over';
+      const shardCount = reduced ? 6 : 16;
+      for (let i = 0; i < shardCount; i++) {
+        const z = seed01(fx.id * 7 + i * 23.1);
+        const a = (i / shardCount) * TAU + z * 0.4;
+        const dist = radius * (0.18 + shatterExpand * (0.62 + z * 0.58));
+        const sz = (8 + z * 12) * (1 - shatterT * 0.35);
+        const tint = i % 3 === 0 ? '#e6fbffe0' : i % 3 === 1 ? '#6cd8ffc8' : '#b8c8ffd4';
+        drawThinIceShard(c, Math.cos(a) * dist, Math.sin(a) * dist * 0.78, sz, a + shatterT * 4.2 * (i % 2 === 0 ? 1 : -1), tint);
+      }
+      drawCrossStarburst(
+        c,
+        0,
+        0,
+        (reduced ? 72 : 168) * (1 - shatterT * 0.7),
+        (reduced ? 54 : 118) * (1 - shatterT * 0.7),
+        13 * (1 - shatterT * 0.7),
+        '#54d4ff',
+        '#ffffff',
+        0.12,
+        1 - shatterT * 0.7,
+        reduced,
+      );
     }
-
-    drawCrossStarburst(c, 0, 0, (reduced ? 72 : 168) * fade, (reduced ? 54 : 118) * fade, 13 * fade, '#54d4ff', '#ffffff', 0.12, fade, reduced);
     c.restore();
     return;
   }
@@ -216,9 +250,9 @@ export function drawYutaRelease(c: Canvas, fx: Effect, reduced: boolean): void {
     drawCrossStarburst(c, 0, 0, (reduced ? 86 : 188) * fade, (reduced ? 56 : 118) * fade, 14 * fade, '#eb3eb8', '#ffe4f8', 0, fade, reduced);
     for (const side of [-1, 1] as const) {
       for (let i = 0; i < (reduced ? 3 : 5); i++) {
-        const pulse = easeOut(unit((t - i * 0.06) * 2.6));
+        const pulse = easeOut(unit((t - i * 0.09) * 1.95));
         if (pulse <= 0.01) continue;
-        const dist = side * (24 + reach * (0.2 + pulse * 0.78));
+        const dist = side * (24 + reach * (0.16 + pulse * 0.82));
         const ry = 26 + pulse * 68 + i * 10;
         const rx = 12 + pulse * 24;
         drawShockRing3D(c, dist, 0, rx, ry, 0, i % 2 === 0 ? '#ff4cb8' : '#b268ff', '#ffffff', (5.2 - i * 0.7) * fade, fade * 0.92);
@@ -226,7 +260,7 @@ export function drawYutaRelease(c: Canvas, fx: Effect, reduced: boolean): void {
     }
     // Bold glowing Cursed Speech calligraphy 「别动」 floating over the resonance center!
     c.globalCompositeOperation = 'source-over';
-    const scalePop = 0.85 + easeOut(unit(t * 5)) * 0.35;
+    const scalePop = 0.85 + easeOut(unit(t * 4)) * 0.35;
     c.scale(scalePop, scalePop);
     c.textAlign = 'center';
     c.textBaseline = 'middle';

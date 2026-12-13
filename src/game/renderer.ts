@@ -1849,7 +1849,16 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
       motion = blitzMotions[Math.floor((domainAge - GOJO_DOMAIN_BLITZ_START) / 12) % blitzMotions.length] ?? 'combo2';
       artFrame = ACTOR_MOTIONS[motion] * 0.52;
     } else {
-      motion = pose.action === 'attack' ? (comboIndex >= 3 ? 'combo3' : comboIndex === 2 ? 'combo2' : 'combo1') : pose.action;
+      if (pose.action === 'attack') {
+        if (config.heroId === 'yuta') {
+          const yutaMotions: readonly ActorMotion[] = ['combo1', 'combo2', 'skill2', 'skill1', 'combo3'];
+          motion = yutaMotions[(comboIndex - 1) % yutaMotions.length] ?? 'combo1';
+        } else {
+          motion = comboIndex >= 3 ? 'combo3' : comboIndex === 2 ? 'combo2' : 'combo1';
+        }
+      } else {
+        motion = pose.action;
+      }
       artFrame = timingFrame(pose.frame, pose.startup, pose.active, pose.recovery, motion);
     }
   } else if (player.invulnerable > 18) {

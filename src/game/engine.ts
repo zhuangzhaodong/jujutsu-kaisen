@@ -89,6 +89,13 @@ const COMBO = [
   { startup: 5, active: 5, recovery: 11, multiplier: 1.24, energyGain: 6 },
   { startup: 7, active: 6, recovery: 15, multiplier: 1.72, energyGain: 9 },
 ] as const;
+const YUTA_COMBO = [
+  { startup: 4, active: 4, recovery: 9, multiplier: 0.96, energyGain: 5 },
+  { startup: 4, active: 5, recovery: 10, multiplier: 1.12, energyGain: 6 },
+  { startup: 5, active: 5, recovery: 10, multiplier: 1.24, energyGain: 6 },
+  { startup: 6, active: 6, recovery: 12, multiplier: 1.42, energyGain: 7 },
+  { startup: 7, active: 6, recovery: 15, multiplier: 1.76, energyGain: 9 },
+] as const;
 
 type Attack = Exclude<Action, 'jump'>;
 type HeroCast = { action: Attack; expires: number };
@@ -251,7 +258,10 @@ const summonMotion: Record<SummonKind, { life: number; interval: number; maxStri
 };
 
 function summonTiming(kind: SummonKind): { warn: number; strike: number; total: number } {
-  if (kind === 'dogs' || kind === 'dogs-white' || kind === 'nue' || kind === 'rika') {
+  if (kind === 'rika') {
+    return { warn: 14, strike: 24, total: 36 };
+  }
+  if (kind === 'dogs' || kind === 'dogs-white' || kind === 'nue') {
     return { warn: 11, strike: 16, total: 25 };
   }
   return { warn: 6, strike: 8, total: 12 };
@@ -563,18 +573,30 @@ export class Battle {
     return landing;
   }
 
+  private comboMoves(): readonly {
+    readonly startup: number;
+    readonly active: number;
+    readonly recovery: number;
+    readonly multiplier: number;
+    readonly energyGain: number;
+  }[] {
+    return this.hero.id === 'yuta' ? YUTA_COMBO : COMBO;
+  }
+
   private canCancel(pose: Pose, next?: Attack): boolean {
     const activeEnd = pose.startup + pose.active;
     const remaining = activeEnd + pose.recovery - pose.frame;
     const nextSlot = this.state.config.loadout.find((_, slot) => SKILL_ACTIONS[slot] === next);
+    const lastCombo = this.comboMoves().length - 1;
     if (this.hero.id === 'gojo') {
       if (pose.skill?.id === 'gojo-blue' && pose.frame <= activeEnd + GOJO_BLUE_LAND) return false;
-      if (pose.frame >= activeEnd && pose.action === 'attack' && this.combo === 2 && (nextSlot?.id === 'gojo-blue' || nextSlot?.id === 'gojo-red')) return true;
+      if (pose.frame >= activeEnd && pose.action === 'attack' && this.combo === lastCombo && (nextSlot?.id === 'gojo-blue' || nextSlot?.id === 'gojo-red'))
+        return true;
     }
     if (pose.skill !== undefined && next !== 'attack') return pose.frame >= activeEnd;
     // Allow snappy normal-to-normal combo chaining once active frames finish, and instant normal-to-skill cancel on hit or late recovery!
     if (pose.action === 'attack' && next === 'attack') {
-      return pose.frame >= activeEnd + (this.combo === 2 ? 6 : 2);
+      return pose.frame >= activeEnd + (this.combo === lastCombo ? 6 : 2);
     }
     return pose.action === 'attack' && next !== 'attack' && (this.attackHits.size > 0 || remaining <= 9) && pose.frame >= activeEnd;
   }
@@ -643,9 +665,10 @@ export class Battle {
   private beginAttack(action: Attack): boolean {
     const { player, frame } = this.state;
     if (action === 'attack') {
-      this.combo = frame <= this.comboUntil ? (this.combo + 1) % COMBO.length : 0;
-      this.comboUntil = frame + 51;
-      const move = COMBO[this.combo] ?? COMBO[0];
+      const moves = this.comboMoves();
+      this.combo = frame <= this.comboUntil ? (this.combo + 1) % moves.length : 0;
+      this.comboUntil = frame + 56;
+      const move = moves[this.combo] ?? COMBO[0];
       const pose: Pose = {
         action,
         combo: this.combo + 1,
@@ -845,10 +868,13 @@ export class Battle {
 
   private hitNormal(): void {
     const { player } = this.state;
-    const move = COMBO[this.combo] ?? COMBO[0];
-    const blackFlash = this.combo === 2 ? this.upgradeRank('blackFlash') : 0;
+    const moves = this.comboMoves();
+    const lastCombo = moves.length - 1;
+    const move = moves[this.combo] ?? COMBO[0];
+    const blackFlash = this.combo === lastCombo ? this.upgradeRank('blackFlash') : 0;
     const damage = this.hero.power * move.multiplier * (1 + blackFlash * 0.35);
-    const box = front(player.x, player.y - 5, player.facing, this.hero.attackRange * 1.12 + this.combo * 10);
+    const reachBoost = this.hero.id === 'yuta' && this.combo === 3 ? 28 : this.combo * 10;
+    const box = front(player.x, player.y - 5, player.facing, this.hero.attackRange * 1.12 + reachBoost);
     const duelGainBoost = this.state.config.mode === 'duel' ? 1.4 : 1;
     for (const target of this.units) {
       if (this.attackHits.has(target.id) || target.hp <= 0 || !intersects(box, enemyBox(target))) continue;
@@ -863,14 +889,14 @@ export class Battle {
       if (this.state.frame > target.normalStreakUntil) target.normalStreak = 0;
       const nextStreak = target.normalStreak + 1;
       const willKnockdown = nextStreak >= 3;
-      const power = willKnockdown ? 'heavy' : this.combo === 0 ? 'light' : this.combo === 1 ? 'medium' : 'heavy';
-      const kbDistance = willKnockdown ? 72 : this.combo === 0 ? 24 : this.combo === 1 ? 38 : 62;
+      const power = willKnockdown ? 'heavy' : this.combo === 0 ? 'light' : this.combo < lastCombo ? 'medium' : 'heavy';
+      const kbDistance = willKnockdown ? 72 : this.combo === 0 ? 24 : this.combo < lastCombo ? 38 : 62;
       const landed = this.hitEnemy(
         target,
         damage,
         blackFlash > 0 ? '#fa648f' : NORMAL_HIT_TINT[this.state.config.heroId],
         player.facing * kbDistance,
-        willKnockdown ? 24 : this.combo === 2 ? 20 : 10,
+        willKnockdown ? 24 : this.combo === lastCombo ? 20 : 10,
         {
           power,
           source: 'normal',
@@ -1023,7 +1049,10 @@ export class Battle {
             else if (skill.id === 'geto-dragon') this.knockDown(target, facing, 56, 8.6);
           }
         }
-        this.effect({ ...info, ...beamBox, kind: 'beam' }, skill.id === 'yuta-domain' ? 48 : skill.id === 'geto-uzumaki' ? 44 : 36);
+        this.effect(
+          { ...info, ...beamBox, kind: 'beam', ...(skill.id === 'geto-dragon' ? { castOrigin: { x, y } } : {}) },
+          skill.id === 'yuta-domain' ? 72 : skill.id === 'geto-uzumaki' ? 68 : skill.id === 'geto-dragon' ? 96 : 36,
+        );
         return;
       }
       case 'summon': {
@@ -1044,7 +1073,7 @@ export class Battle {
           x,
           y,
           radius: skill.range,
-          life: skill.id === 'geto-parade' ? 128 : 142,
+          life: skill.id === 'geto-parade' ? 168 : 142,
           age: 0,
           damage,
           color: skill.color,
@@ -1052,7 +1081,10 @@ export class Battle {
           kind: 'swarm',
           skillId: skill.id,
         });
-        this.effect({ ...info, ...centered, kind: 'burst' }, skill.id === 'geto-parade' ? 128 : 142);
+        this.effect(
+          { ...info, ...centered, kind: 'burst', ...(skill.id === 'geto-parade' ? { castOrigin: { x, y } } : {}) },
+          skill.id === 'geto-parade' ? 168 : 142,
+        );
         return;
       case 'ritual':
         this.summon(skill, 'mahoraga');
@@ -1065,7 +1097,7 @@ export class Battle {
           this.dashSpeed = (facing * Math.min(125, skill.range * 0.42)) / this.dashFrames;
         }
         this.beginFollowThrough(hitBox, skill, facing, facing * 40, 34);
-        this.effect({ ...info, ...hitBox, kind: 'burst' }, 27);
+        this.effect({ ...info, ...hitBox, kind: 'burst' }, skill.id === 'geto-playful-cloud' ? 56 : skill.id === 'yuta-ice' ? 48 : 27);
         return;
       case 'sweep': {
         const area = around(x, y - 112, skill.range, 122);
@@ -1097,7 +1129,7 @@ export class Battle {
           });
         } else {
           this.hitArea(centered, damage, skill.color, 0, 104, hit);
-          this.effect({ ...info, ...centered, kind: 'speech' }, 36);
+          this.effect({ ...info, ...centered, kind: 'speech' }, skill.id === 'yuta-speech' ? 54 : 36);
         }
         return;
       case 'heal': {

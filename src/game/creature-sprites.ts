@@ -1,6 +1,8 @@
+import { drawRikaEntity, drawRikaUltimateStand } from './rika-renderer';
 import type { EnemyKind, Facing, SummonKind } from './types';
 import { easeOut, unit } from './technique-brush';
 
+export { drawRikaUltimateStand };
 export type CreatureSpriteMotion = 'idle' | 'walk' | 'run' | 'warn' | 'strike' | 'recover' | 'hurt' | 'death';
 type CreatureId = EnemyKind | SummonKind;
 
@@ -215,6 +217,10 @@ export function drawCreatureSprite(
   reducedMotion: boolean,
   pose?: CreaturePose,
 ): boolean {
+  if (id === 'rika') {
+    drawRikaEntity(context, motion, age, position, reducedMotion, pose);
+    return true;
+  }
   const atlas = atlasFor(id);
   const image = textures.get(id);
   const progress = pose?.progress === undefined ? undefined : unit(pose.progress);
@@ -231,7 +237,7 @@ export function drawCreatureSprite(
   if (vanishing > 0) {
     context.globalAlpha *= Math.max(0, 1 - vanishing ** 1.15);
     if (!reducedMotion) {
-      if (id === 'nue' || id === 'rika') {
+      if (id === 'nue') {
         context.translate(0, -vanishing * 24);
         context.scale(1 + vanishing * 0.08, 1 - vanishing * 0.18);
       } else {
@@ -248,11 +254,6 @@ export function drawCreatureSprite(
     const p = Math.max(0, Math.min(1, age / 28));
     if (!reducedMotion) context.rotate(-1.1 * p);
     context.globalAlpha *= 1 - p;
-  } else if (id === 'rika' && !reducedMotion) {
-    // Rika looms spectrally slightly off the ground with eerie ghostly hover & lunge weight.
-    const hover = -14 + Math.sin(age * 0.14) * 5;
-    context.translate(motion === 'strike' ? 12 : 0, hover);
-    if (motion === 'strike' && style !== 2) context.rotate(0.08);
   } else if ((id === 'dogs' && (style === 1 || style === 2)) || (id === 'dogs-white' && (style === 0 || style === 2))) {
     if (motion === 'strike' && !reducedMotion) {
       context.translate(8, -2);
@@ -271,21 +272,4 @@ export function drawCreatureSprite(
   context.drawImage(image, frame.x, frame.y, frame.w, frame.h, -frame.anchorX * scale, -frame.anchorY * scale, frame.w * scale, frame.h * scale);
   context.restore();
   return true;
-}
-
-/**
- * Draws Full Manifestation Roaring Rika (frame 3) looming behind Yuta during Pure Love Beam!
- */
-export function drawRikaUltimateStand(context: CanvasRenderingContext2D, x: number, y: number, facing: Facing, alpha: number, scaleBoost = 1.24): void {
-  const atlas = atlasFor('rika');
-  const image = textures.get('rika');
-  const frame = atlas?.frames[3] ?? atlas?.frames[0];
-  if (atlas === undefined || frame === undefined || image === undefined || alpha <= 0.01) return;
-  const s = atlas.scale * scaleBoost;
-  context.save();
-  context.globalAlpha *= alpha;
-  context.translate(x, y);
-  context.scale(facing, 1);
-  context.drawImage(image, frame.x, frame.y, frame.w, frame.h, -frame.anchorX * s, -frame.anchorY * s, frame.w * s, frame.h * s);
-  context.restore();
 }

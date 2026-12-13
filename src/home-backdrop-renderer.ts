@@ -22,7 +22,7 @@ uniform float uReduced;
 
 const vec2 IMG_SIZE = vec2(1600.0, 900.0);
 const float ASPECT = 1600.0 / 900.0;
-const vec2 RIFT_CENTER = vec2(0.758, 0.398);
+const vec2 RIFT_CENTER = vec2(0.748, 0.386);
 
 float hash21(vec2 p) {
   p = fract(p * vec2(234.34, 435.345));
@@ -51,6 +51,15 @@ float fbm(vec2 p) {
     amp *= 0.5;
   }
   return v;
+}
+
+// Strict chroma gate: isolates ONLY glowing purple/violet/cyan black-hole rift energy (never dark roofs/bridges/stairs).
+float riftEnergyGate(vec3 c) {
+  float mx = max(c.r, max(c.g, c.b));
+  float mn = min(c.r, min(c.g, c.b));
+  float chroma = mx - mn;
+  float blueViolet = c.b - c.g * 0.64;
+  return smoothstep(0.11, 0.30, chroma) * smoothstep(0.10, 0.28, blueViolet);
 }
 
 // Delicate misty backlit rain threads (fine, soft, atmospheric — never thick bands or hard lines).
@@ -94,78 +103,91 @@ void main() {
   vec2 safeUv = clamp(uv, 0.001, 0.999);
 
   // 1. Live wet-pavement puddle shimmer & rain ripples refracting the purple reflections.
-  float puddleZone = smoothstep(0.68, 0.77, safeUv.y) * smoothstep(0.18, 0.42, safeUv.x);
+  float puddleZone = smoothstep(0.70, 0.78, safeUv.y) * smoothstep(0.18, 0.42, safeUv.x);
   vec2 puddleUv = safeUv;
   if (puddleZone > 0.001 && uReduced < 0.5) {
     float n1 = noise(vec2(safeUv.x * 24.0, safeUv.y * 54.0 - t * 1.3));
     float n2 = noise(vec2(safeUv.x * 40.0 + t * 0.65, safeUv.y * 86.0 + t * 1.7));
     float ripWave = sin((n1 * 6.2831) + t * 2.9) * 0.5 + sin((n2 * 6.2831) - t * 2.2) * 0.5;
-    puddleUv.x += ripWave * 0.0028 * puddleZone;
-    puddleUv.y += (n2 - 0.5) * 0.0016 * puddleZone;
+    puddleUv.x += ripWave * 0.0026 * puddleZone;
+    puddleUv.y += (n2 - 0.5) * 0.0014 * puddleZone;
   }
-
-  // 2. Seamless COUNTER-CLOCKWISE animation of the actual painted black hole in night-rift.webp.
-  vec2 d = vec2((puddleUv.x - RIFT_CENTER.x) * ASPECT, puddleUv.y - RIFT_CENTER.y);
-  float r = length(d);
-  float outerVortex = 1.0 - smoothstep(0.14, 0.30, r);
-
-  // Protect solid architecture (stone stairs, right roof eaves, railway bridge piers) from warping.
-  float stairMask = 1.0 - smoothstep(0.495, 0.555, puddleUv.y) * smoothstep(0.695, 0.765, puddleUv.x);
-  float roofMask = 1.0 - smoothstep(0.43, 0.515, puddleUv.y) * smoothstep(0.815, 0.875, puddleUv.x);
-  float bridgeMask = smoothstep(0.59, 0.66, puddleUv.x + (0.41 - puddleUv.y) * 0.40);
-  float archSafe = stairMask * roofMask * bridgeMask;
-  float vortexMask = outerVortex * archSafe;
 
   vec3 baseCol = texture2D(uTex, puddleUv).rgb;
   vec3 col = baseCol;
 
-  if (vortexMask > 0.001 && uReduced < 0.5) {
+  // 2. Strict zero-architecture-warp COUNTER-CLOCKWISE animation of ONLY the black hole & its cloud-layer rift wisps!
+  vec2 d = vec2((puddleUv.x - RIFT_CENTER.x) * ASPECT, puddleUv.y - RIFT_CENTER.y);
+  float r = length(d);
+
+  // Strict open-void / open-sky boundaries (keeps viaduct, gantry, tiled roofs, windows & stone stairs 100% rigid).
+  float aboveStairs = 1.0 - smoothstep(0.470, 0.510, puddleUv.y);
+  float leftOfRightRoofs = 1.0 - smoothstep(0.810, 0.850, puddleUv.x) * smoothstep(0.24, 0.34, puddleUv.y);
+  float rightOfViaduct = smoothstep(0.625, 0.680, puddleUv.x + (0.38 - puddleUv.y) * 0.34);
+  float coreArchSafe = aboveStairs * leftOfRightRoofs * rightOfViaduct;
+
+  if (uReduced < 0.5 && r < 0.44) {
     vec2 dir = d / max(r, 0.001);
-    // In top-down UV (+x right, +y down):
-    //   ccwTan = vec2(dir.y, -dir.x) points COUNTER-CLOCKWISE;
-    //   sampling thetaSrc = theta + omega * t (constant omega > 0) rotates original brushstrokes
-    //   smoothly COUNTER-CLOCKWISE with ZERO concentric shear windup!
     vec2 ccwTan = vec2(dir.y, -dir.x);
     vec2 inward = -dir;
     float theta = atan(d.y, d.x);
 
-    // 2a. Outer flame wisps: seamless dual-phase CCW flow-map advection of the original purple flames.
-    float swirlSpeed = vortexMask * (0.52 + 0.76 * exp(-r * 5.0)) * smoothstep(0.015, 0.065, r);
-    vec2 flow = (ccwTan * 0.22 + inward * 0.04) * swirlSpeed;
-    vec2 flowUv = vec2(flow.x / ASPECT, flow.y);
-
-    float cycle = t * 0.38;
-    float p0 = fract(cycle);
-    float p1 = fract(cycle + 0.5);
-    float blendW = abs(2.0 * p0 - 1.0);
-    vec3 flowCol = mix(
-      texture2D(uTex, clamp(puddleUv - flowUv * (p0 - 0.5), 0.001, 0.999)).rgb,
-      texture2D(uTex, clamp(puddleUv - flowUv * (p1 - 0.5), 0.001, 0.999)).rgb,
-      blendW
-    );
-
-    // 2b. Inner black-hole vortex: rigid constant-omega 360-deg CCW rotation with organic feathered edge!
-    float organicEdge = 0.128 + 0.016 * sin(theta * 3.0 + t * 0.9) + 0.010 * cos(theta * 2.0 - t * 0.6);
-    float innerMask = (1.0 - smoothstep(organicEdge - 0.048, organicEdge + 0.022, r)) * archSafe;
+    // 2a. Inner black-hole abyss & immediate ring (strictly inside r <= 0.106, completely clear of all buildings).
+    float coreEdge = 0.098 + 0.009 * sin(theta * 3.0 + t * 0.85) + 0.006 * cos(theta * 2.0 - t * 0.55);
+    float innerMask = (1.0 - smoothstep(coreEdge - 0.030, coreEdge + 0.014, r)) * coreArchSafe;
     if (innerMask > 0.001) {
       float omega = 0.42;
-      float breathe = 1.0 + 0.018 * sin(t * 1.35 - r * 14.0);
-      float rSample = clamp(r * breathe, 0.001, 0.145);
-      // Bounded subtle spiral phase offset (never grows with t -> zero concentric banding forever!)
-      float mildSpiral = 0.28 * (1.0 - smoothstep(0.0, 0.14, r));
+      float breathe = 1.0 + 0.016 * sin(t * 1.35 - r * 14.0);
+      float rSample = clamp(r * breathe, 0.001, 0.112);
+      float mildSpiral = 0.24 * (1.0 - smoothstep(0.0, 0.11, r));
       vec3 rotCol = texture2D(uTex, polarToUv(rSample, theta + t * omega + mildSpiral)).rgb;
-      col = mix(flowCol, rotCol, innerMask);
-    } else {
-      col = flowCol;
+      col = mix(col, rotCol, innerMask);
     }
 
-    // Subtle counter-clockwise luminous wave along the painting's own violet/blue flame energy.
-    float ccwWave = 0.5 + 0.5 * sin(theta * 3.0 + t * 2.1 - r * 18.0);
-    float violetEnergy = smoothstep(0.16, 0.60, col.b * 0.72 + col.r * 0.40 - col.g * 0.24);
-    col += vec3(0.09, 0.05, 0.20) * violetEnergy * vortexMask * ccwWave;
+    // 2b. Outer purple/blue rift flames AND upper cloud-layer wisps (r up to 0.42, strictly dual-gated by riftEnergyGate!).
+    //     Because both baseCol and flowCol must be glowing purple/cyan energy, solid buildings/roofs/gantries get 0.0 warp!
+    float baseEnergy = riftEnergyGate(baseCol);
+    float notHouseWindow = 1.0 - smoothstep(0.845, 0.870, puddleUv.x) * smoothstep(0.20, 0.26, puddleUv.y);
+    float cloudRiftZone = (1.0 - smoothstep(0.24, 0.43, r)) * smoothstep(0.58, 0.64, puddleUv.x) * aboveStairs * notHouseWindow;
+    float outerEnergyMask = baseEnergy * cloudRiftZone * (1.0 - innerMask * 0.85);
+
+    if (outerEnergyMask > 0.002) {
+      // Counter-clockwise tangential flow + gentle inward pull into the rift, active all the way up into the storm clouds!
+      float flowStrength = (0.15 + 0.10 * exp(-r * 4.5)) * smoothstep(0.04, 0.10, r);
+      vec2 flow = (ccwTan * flowStrength + inward * (flowStrength * 0.26));
+      vec2 flowUv = vec2(flow.x / ASPECT, flow.y);
+
+      float cycle = t * 0.36;
+      float p0 = fract(cycle);
+      float p1 = fract(cycle + 0.5);
+      float blendW = abs(2.0 * p0 - 1.0);
+      vec3 s0 = texture2D(uTex, clamp(puddleUv - flowUv * (p0 - 0.5), 0.001, 0.999)).rgb;
+      vec3 s1 = texture2D(uTex, clamp(puddleUv - flowUv * (p1 - 0.5), 0.001, 0.999)).rgb;
+      vec3 flowCol = mix(s0, s1, blendW);
+
+      // Dual-guard: only blend where sampled pixels are also purple/cyan rift energy (prevents pulling dark roofs into wisps).
+      float sampleEnergy = riftEnergyGate(flowCol);
+      float safeBlend = outerEnergyMask * smoothstep(0.08, 0.32, sampleEnergy);
+      col = mix(col, flowCol, safeBlend);
+
+      // Counter-clockwise traveling violet/cyan plasma pulse along the rift & cloud tendrils!
+      float ccwWave = 0.5 + 0.5 * sin(theta * 3.0 + t * 2.1 - r * 16.0);
+      col += vec3(0.11, 0.06, 0.24) * outerEnergyMask * ccwWave;
+    }
+
+    // 2c. Open storm-cloud swirl above the black hole (y < 0.26, strictly clear of viaduct & right rooftops).
+    float openCloudSky = (1.0 - smoothstep(0.16, 0.27, puddleUv.y))
+      * smoothstep(0.56, 0.66, puddleUv.x)
+      * (1.0 - smoothstep(0.84, 0.91, puddleUv.x) * smoothstep(0.07, 0.15, puddleUv.y));
+    if (openCloudSky > 0.002) {
+      float cloudSpiral = fbm(vec2(theta * 1.4 + t * 0.24 + r * 3.2, r * 6.5 - t * 0.16));
+      float cloudSwirlMask = smoothstep(0.36, 0.78, cloudSpiral) * openCloudSky;
+      vec3 cloudRiftTint = mix(vec3(0.14, 0.12, 0.26), vec3(0.46, 0.28, 0.84), exp(-r * 3.2));
+      col += cloudRiftTint * cloudSwirlMask * 0.24;
+    }
 
     // Gentle deep event-horizon breathing right at the abyssal center.
-    float corePulse = (1.0 - smoothstep(0.018, 0.085, r)) * vortexMask;
+    float corePulse = (1.0 - smoothstep(0.015, 0.072, r)) * coreArchSafe;
     col *= 1.0 - corePulse * (0.14 + 0.08 * sin(t * 1.6));
   }
 
@@ -347,9 +369,9 @@ export function createHomeBackdropFallback2D(canvas: HTMLCanvasElement): HomeBac
       const oy = (cssH - dh) * 0.5;
       ctx.drawImage(source, ox, oy, dw, dh);
       if (!reducedMotion) {
-        const cx = ox + dw * 0.758;
-        const cy = oy + dh * 0.398;
-        const r = dh * 0.145;
+        const cx = ox + dw * 0.748;
+        const cy = oy + dh * 0.386;
+        const r = dh * 0.102;
         ctx.save();
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
