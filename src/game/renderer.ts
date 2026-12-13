@@ -1856,6 +1856,10 @@ function drawPlayer(c: CanvasRenderingContext2D, state: BattleState, heroSprites
         } else {
           motion = comboIndex >= 3 ? 'combo3' : comboIndex === 2 ? 'combo2' : 'combo1';
         }
+      } else if (config.heroId === 'geto' && pose.skill?.id === 'geto-playful-cloud') {
+        const total = Math.max(1, pose.startup + pose.active + pose.recovery);
+        const phase = pose.frame / total;
+        motion = phase < 0.34 ? 'combo1' : phase < 0.68 ? 'combo2' : 'combo3';
       } else {
         motion = pose.action;
       }

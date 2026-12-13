@@ -156,75 +156,63 @@ export function drawGetoRelease(c: Canvas, fx: Effect, reduced: boolean): void {
   if (fade <= 0.01) return;
 
   if (fx.skillId === 'geto-playful-cloud') {
-    // Special Grade Cursed Tool: Playful Cloud (游云) 4-beat readable articulated 3-section staff martial flurry!
+    // Special Grade Cursed Tool: Playful Cloud (游云) — crisp 3-beat crimson-gold martial shock-lash anchored cleanly to Geto's lunge!
     const originX = fx.facing === 1 ? fx.x : fx.x + fx.w;
     const cy = fx.y + fx.h * 0.5;
-    const span = Math.max(142, fx.w * 0.96);
+    const span = Math.max(138, fx.w * 0.94);
     const echo = fx.echo === true;
-    // 4 clear readable martial beats across the extended duration!
-    const beat = Math.min(3, Math.floor(t * 4));
-    const beatT = (t * 4) % 1;
-    const swing = easeOut(unit(beatT * 1.45));
+    const beat = Math.min(2, Math.floor(t * 3));
+    const beatT = (t * 3) % 1;
+    const swing = easeOut(unit(beatT * 1.5));
+    const beatFade = Math.sin(beatT * Math.PI) ** 0.5;
 
     c.save();
     c.translate(originX, cy);
     c.scale(fx.facing, 1);
     c.globalAlpha *= decay(t, 0.72, 0.28);
 
-    // Beat-specific sweeping kinetic crimson-gold-obsidian arc trail.
-    const arcAng = beat === 0 ? -0.44 : beat === 1 ? 0.36 : beat === 2 ? -0.18 : 0.62;
-    const arcCenter = span * (beat === 3 ? 0.66 : 0.52);
+    // Bold anime crimson-gold-obsidian kinetic crescent sweep matching Geto's martial palm/staff thrust!
+    const arcAng = beat === 0 ? -0.34 : beat === 1 ? 0.3 : -0.06;
     c.save();
-    c.translate(arcCenter, beat === 3 ? 6 : beat === 1 ? -14 : 2);
+    c.translate(span * (0.42 + beat * 0.12), beat === 1 ? -10 : 4);
     c.rotate(arcAng + (echo ? 0.14 : 0));
-    const arcFade = Math.sin(beatT * Math.PI) ** 0.55;
-    c.globalAlpha *= Math.max(0.25, arcFade);
-    crescent(c, span * 1.02, beat === 3 ? 46 : 36, '#14050e', 0.86);
-    crescent(c, span * 0.96, beat === 3 ? 38 : 30, '#e8283e', 0.56);
-    crescent(c, span * 0.88, beat === 3 ? 26 : 20, '#ffd478', 0.28);
+    c.globalAlpha *= Math.max(0.28, beatFade);
+    crescent(c, span * 0.98, beat === 2 ? 46 : 36, '#14050e', 0.86);
+    crescent(c, span * 0.92, beat === 2 ? 36 : 28, '#e8283e', 0.54);
+    crescent(c, span * 0.84, beat === 2 ? 24 : 18, '#ffd478', 0.26);
     c.restore();
 
-    // Articulated 3-section Playful Cloud rods + gold chains swinging with real chain-whip lag!
-    const baseAngle = beat === 0 ? -1.15 + swing * 1.85 : beat === 1 ? 0.95 - swing * 2.15 : beat === 2 ? -0.8 + swing * 1.95 : -1.45 + swing * 2.45;
-    const segLen = span * 0.33;
-    const j0x = 18;
-    const j0y = beat === 3 ? -26 + swing * 24 : 4;
-    const j1x = j0x + Math.cos(baseAngle) * segLen;
-    const j1y = j0y + Math.sin(baseAngle) * segLen * 0.72;
-    const midAngle = baseAngle + Math.sin(swing * Math.PI) * (beat % 2 === 0 ? 0.55 : -0.55);
-    const c1x = j1x + Math.cos(midAngle) * 10;
-    const c1y = j1y + Math.sin(midAngle) * 8;
-    const j2x = c1x + Math.cos(midAngle) * segLen;
-    const j2y = c1y + Math.sin(midAngle) * segLen * 0.72;
-    const tipAngle = midAngle + Math.sin(swing * Math.PI) * (beat % 2 === 0 ? 0.72 : -0.72);
-    const c2x = j2x + Math.cos(tipAngle) * 10;
-    const c2y = j2y + Math.sin(tipAngle) * 8;
-    const j3x = c2x + Math.cos(tipAngle) * segLen * 1.06;
-    const j3y = c2y + Math.sin(tipAngle) * segLen * 0.74;
-
-    drawPlayfulCloudSegment(c, j0x, j0y, j1x, j1y, 7.2);
-    drawPlayfulCloudChain(c, j1x, j1y, c1x, c1y);
-    drawPlayfulCloudSegment(c, c1x, c1y, j2x, j2y, 7.2);
-    drawPlayfulCloudChain(c, j2x, j2y, c2x, c2y);
-    drawPlayfulCloudSegment(c, c2x, c2y, j3x, j3y, 7.4);
+    // Compact, taut Playful Cloud crimson staff + gold chain extending cleanly from Geto's grip toward the impact point!
+    const handX = 28 + beat * 8;
+    const handY = beat === 1 ? -12 : -2;
+    const thrust = 0.45 + 0.55 * swing;
+    const midX = handX + span * 0.34 * thrust;
+    const midY = handY + (beat === 0 ? -14 : beat === 1 ? 14 : -4) * swing;
+    const tipX = handX + span * 0.72 * thrust;
+    const tipY = handY + (beat === 0 ? 12 : beat === 1 ? -16 : 6) * swing;
+    drawPlayfulCloudSegment(c, handX - 18, handY + 8, handX + 12, handY - 2, 6.2);
+    drawPlayfulCloudChain(c, handX + 12, handY - 2, handX + 20, handY - 4);
+    drawPlayfulCloudSegment(c, handX + 20, handY - 4, midX, midY, 6.2);
+    drawPlayfulCloudChain(c, midX, midY, midX + 8, midY);
+    drawPlayfulCloudSegment(c, midX + 8, midY, tipX, tipY, 6.4);
 
     if (!reduced) c.globalCompositeOperation = 'lighter';
     drawCrossStarburst(
       c,
-      j3x,
-      j3y,
-      (reduced ? 66 : 138) * Math.max(0.35, arcFade),
-      (reduced ? 44 : 92) * Math.max(0.35, arcFade),
-      10 * Math.max(0.35, arcFade),
+      tipX,
+      tipY,
+      (reduced ? 62 : 132) * Math.max(0.35, beatFade),
+      (reduced ? 42 : 88) * Math.max(0.35, beatFade),
+      10 * Math.max(0.35, beatFade),
       '#ff4054',
       '#ffe49e',
-      beat * 0.35,
-      Math.max(0.35, arcFade),
+      beat * 0.4,
+      Math.max(0.35, beatFade),
       reduced,
     );
-    if (beat === 3 && beatT > 0.32) {
-      const slamT = unit((beatT - 0.32) / 0.68);
-      drawShockRing3D(c, j3x, FLOOR - cy - 4, 28 + slamT * 96, 18 + slamT * 14, 0, '#ff4858', '#ffe49e', 4 * (1 - slamT), (1 - slamT) * 0.92);
+    if (beat === 2 && beatT > 0.25) {
+      const slamT = unit((beatT - 0.25) / 0.75);
+      drawShockRing3D(c, tipX, 0, 22 + slamT * 42, 46 + slamT * 52, 0, '#ff4858', '#ffe49e', 4 * (1 - slamT), (1 - slamT) * 0.92);
     }
     c.restore();
     return;

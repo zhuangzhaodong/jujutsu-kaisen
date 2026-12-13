@@ -1,8 +1,6 @@
-import { drawRikaEntity, drawRikaUltimateStand } from './rika-renderer';
 import type { EnemyKind, Facing, SummonKind } from './types';
 import { easeOut, unit } from './technique-brush';
 
-export { drawRikaUltimateStand };
 export type CreatureSpriteMotion = 'idle' | 'walk' | 'run' | 'warn' | 'strike' | 'recover' | 'hurt' | 'death';
 type CreatureId = EnemyKind | SummonKind;
 
@@ -103,22 +101,26 @@ const DOG_RUN_CYCLE_12 = [2, 3, 4, 2] as const;
 const DOG_RUN_CYCLE_16 = [2, 3, 4, 5] as const;
 
 function frameIndex(id: CreatureId, motion: CreatureSpriteMotion, age: number, progress: number | undefined, style: 0 | 1 | 2 | 3, frameCount: number): number {
-  if (id === 'rika' && frameCount >= 4) {
+  if (id === 'rika' && frameCount >= 12) {
     const p = progress ?? 0.5;
     switch (motion) {
-      case 'warn':
-        return 1;
-      case 'strike':
-        return style === 2 ? 3 : p < 0.25 ? 1 : 2;
-      case 'recover':
-        return p < 0.45 ? (style === 2 ? 3 : 2) : 0;
-      case 'hurt':
-      case 'death':
-        return 3;
       case 'idle':
+        return Math.floor(age / 12) % 2;
       case 'walk':
       case 'run':
-        return 0;
+        return 2 + (Math.floor(age / 7) % 2);
+      case 'warn':
+        return style === 2 ? 8 : 4;
+      case 'strike':
+        if (style === 2) return p < 0.25 ? 8 : p < 0.58 ? 9 : 10;
+        if (style === 1) return p < 0.34 ? 5 : 7;
+        return p < 0.3 ? 4 : p < 0.62 ? 5 : 6;
+      case 'recover':
+        if (p >= 0.55) return 0;
+        return style === 2 ? 11 : style === 1 ? 7 : 6;
+      case 'hurt':
+      case 'death':
+        return 11;
     }
   }
   if (frameCount >= 16) {
@@ -217,10 +219,6 @@ export function drawCreatureSprite(
   reducedMotion: boolean,
   pose?: CreaturePose,
 ): boolean {
-  if (id === 'rika') {
-    drawRikaEntity(context, motion, age, position, reducedMotion, pose);
-    return true;
-  }
   const atlas = atlasFor(id);
   const image = textures.get(id);
   const progress = pose?.progress === undefined ? undefined : unit(pose.progress);
@@ -237,7 +235,7 @@ export function drawCreatureSprite(
   if (vanishing > 0) {
     context.globalAlpha *= Math.max(0, 1 - vanishing ** 1.15);
     if (!reducedMotion) {
-      if (id === 'nue') {
+      if (id === 'nue' || id === 'rika') {
         context.translate(0, -vanishing * 24);
         context.scale(1 + vanishing * 0.08, 1 - vanishing * 0.18);
       } else {
@@ -254,6 +252,10 @@ export function drawCreatureSprite(
     const p = Math.max(0, Math.min(1, age / 28));
     if (!reducedMotion) context.rotate(-1.1 * p);
     context.globalAlpha *= 1 - p;
+  } else if (id === 'rika' && !reducedMotion) {
+    const hover = -14 + Math.sin(age * 0.14) * 5;
+    context.translate(motion === 'strike' ? 10 : 0, hover);
+    if (motion === 'strike' && style === 1) context.rotate(0.06);
   } else if ((id === 'dogs' && (style === 1 || style === 2)) || (id === 'dogs-white' && (style === 0 || style === 2))) {
     if (motion === 'strike' && !reducedMotion) {
       context.translate(8, -2);
@@ -272,4 +274,21 @@ export function drawCreatureSprite(
   context.drawImage(image, frame.x, frame.y, frame.w, frame.h, -frame.anchorX * scale, -frame.anchorY * scale, frame.w * scale, frame.h * scale);
   context.restore();
   return true;
+}
+
+/**
+ * Draws Full Manifestation Roaring Rika (frame 10 of 12-frame anime sheet) looming behind Yuta during Pure Love Beam!
+ */
+export function drawRikaUltimateStand(context: CanvasRenderingContext2D, x: number, y: number, facing: Facing, alpha: number, scaleBoost = 1.2): void {
+  const atlas = atlasFor('rika');
+  const image = textures.get('rika');
+  const frame = atlas?.frames[10] ?? atlas?.frames[0];
+  if (atlas === undefined || frame === undefined || image === undefined || alpha <= 0.01) return;
+  const s = atlas.scale * scaleBoost;
+  context.save();
+  context.globalAlpha *= alpha;
+  context.translate(x, y);
+  context.scale(facing, 1);
+  context.drawImage(image, frame.x, frame.y, frame.w, frame.h, -frame.anchorX * s, -frame.anchorY * s, frame.w * s, frame.h * s);
+  context.restore();
 }

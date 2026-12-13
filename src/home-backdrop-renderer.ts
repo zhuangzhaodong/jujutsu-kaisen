@@ -53,16 +53,25 @@ float fbm(vec2 p) {
   return v;
 }
 
-// Strict chroma gate: isolates ONLY glowing purple/violet/cyan black-hole rift energy (never dark roofs/bridges/stairs).
+// Strict chroma gate for vivid purple/violet/cyan rift energy.
 float riftEnergyGate(vec3 c) {
   float mx = max(c.r, max(c.g, c.b));
   float mn = min(c.r, min(c.g, c.b));
   float chroma = mx - mn;
   float blueViolet = c.b - c.g * 0.64;
-  return smoothstep(0.11, 0.30, chroma) * smoothstep(0.10, 0.28, blueViolet);
+  return smoothstep(0.09, 0.28, chroma) * smoothstep(0.08, 0.25, blueViolet);
 }
 
-// Delicate misty backlit rain threads (fine, soft, atmospheric — never thick bands or hard lines).
+// Softer gate for distant pale-purple / lavender black-hole edge wisps extending into the clouds.
+float riftPaleGate(vec3 c) {
+  float mx = max(c.r, max(c.g, c.b));
+  float mn = min(c.r, min(c.g, c.b));
+  float chroma = mx - mn;
+  float blueViolet = c.b - c.g * 0.78;
+  return smoothstep(0.04, 0.16, chroma) * smoothstep(0.03, 0.14, blueViolet) * smoothstep(0.16, 0.34, c.b);
+}
+
+// Soft misty backlit drizzle (毛毛细雨 — gentle, clearly visible, feathered, never harsh thick stripes).
 float rainLayer(vec2 uv, float scaleX, float scaleY, float speed, float tilt, float t, float seedOffset) {
   vec2 p = uv;
   p.x += p.y * tilt;
@@ -74,16 +83,16 @@ float rainLayer(vec2 uv, float scaleX, float scaleY, float speed, float tilt, fl
   vec2 f = fract(p);
 
   float h = hash21(cell + seedOffset);
-  if (h < 0.56) return 0.0;
+  if (h < 0.42) return 0.0;
 
-  float xPos = 0.18 + 0.64 * hash21(cell + seedOffset + 19.3);
+  float xPos = 0.16 + 0.68 * hash21(cell + seedOffset + 19.3);
   float dx = abs(f.x - xPos);
-  float width = 0.022 + 0.018 * fract(h * 17.3);
+  float width = 0.044 + 0.032 * fract(h * 17.3);
   float across = exp(-(dx * dx) / (width * width));
 
-  // Delicate tapered drizzle droplet fading smoothly at both ends.
-  float along = smoothstep(0.10, 0.70, f.y) * (1.0 - smoothstep(0.84, 0.98, f.y));
-  float shimmer = 0.62 + 0.38 * sin(t * 2.2 + h * 42.0);
+  // Soft tapered drizzle streak fading smoothly at both ends.
+  float along = smoothstep(0.08, 0.65, f.y) * (1.0 - smoothstep(0.82, 0.98, f.y));
+  float shimmer = 0.68 + 0.32 * sin(t * 2.4 + h * 42.0);
   return across * along * shimmer;
 }
 
@@ -109,55 +118,61 @@ void main() {
     float n1 = noise(vec2(safeUv.x * 24.0, safeUv.y * 54.0 - t * 1.3));
     float n2 = noise(vec2(safeUv.x * 40.0 + t * 0.65, safeUv.y * 86.0 + t * 1.7));
     float ripWave = sin((n1 * 6.2831) + t * 2.9) * 0.5 + sin((n2 * 6.2831) - t * 2.2) * 0.5;
-    puddleUv.x += ripWave * 0.0026 * puddleZone;
-    puddleUv.y += (n2 - 0.5) * 0.0014 * puddleZone;
+    puddleUv.x += ripWave * 0.0028 * puddleZone;
+    puddleUv.y += (n2 - 0.5) * 0.0016 * puddleZone;
   }
 
   vec3 baseCol = texture2D(uTex, puddleUv).rgb;
   vec3 col = baseCol;
 
-  // 2. Strict zero-architecture-warp COUNTER-CLOCKWISE animation of ONLY the black hole & its cloud-layer rift wisps!
+  // 2. Strict zero-architecture-warp COUNTER-CLOCKWISE animation of black hole core + distant pale cloud-edge wisps!
   vec2 d = vec2((puddleUv.x - RIFT_CENTER.x) * ASPECT, puddleUv.y - RIFT_CENTER.y);
   float r = length(d);
 
-  // Strict open-void / open-sky boundaries (keeps viaduct, gantry, tiled roofs, windows & stone stairs 100% rigid).
-  float aboveStairs = 1.0 - smoothstep(0.470, 0.510, puddleUv.y);
-  float leftOfRightRoofs = 1.0 - smoothstep(0.810, 0.850, puddleUv.x) * smoothstep(0.24, 0.34, puddleUv.y);
-  float rightOfViaduct = smoothstep(0.625, 0.680, puddleUv.x + (0.38 - puddleUv.y) * 0.34);
-  float coreArchSafe = aboveStairs * leftOfRightRoofs * rightOfViaduct;
+  // Strict architecture exclusion planes: protects viaduct, steel gantry, right tiled roofs, shrine eaves & stairs 100%!
+  float aboveStairs = 1.0 - smoothstep(0.452, 0.485, puddleUv.y);
+  float noLowerRightRoof = 1.0 - smoothstep(0.405, 0.440, puddleUv.y + (puddleUv.x - 0.768) * 0.62);
+  float leftOfRightHouses = 1.0 - smoothstep(0.812, 0.848, puddleUv.x) * smoothstep(0.18, 0.26, puddleUv.y);
+  float rightOfViaduct = smoothstep(0.620, 0.675, puddleUv.x + (0.37 - puddleUv.y) * 0.38);
+  float coreArchSafe = aboveStairs * noLowerRightRoof * leftOfRightHouses * rightOfViaduct;
 
-  if (uReduced < 0.5 && r < 0.44) {
+  if (uReduced < 0.5 && r < 0.60) {
     vec2 dir = d / max(r, 0.001);
     vec2 ccwTan = vec2(dir.y, -dir.x);
     vec2 inward = -dir;
     float theta = atan(d.y, d.x);
 
-    // 2a. Inner black-hole abyss & immediate ring (strictly inside r <= 0.106, completely clear of all buildings).
-    float coreEdge = 0.098 + 0.009 * sin(theta * 3.0 + t * 0.85) + 0.006 * cos(theta * 2.0 - t * 0.55);
-    float innerMask = (1.0 - smoothstep(coreEdge - 0.030, coreEdge + 0.014, r)) * coreArchSafe;
+    // 2a. Inner black-hole abyss (tightly bounded r <= 0.094, completely clear of the lower-right shrine roof!).
+    float coreEdge = 0.088 + 0.007 * sin(theta * 3.0 + t * 0.85) + 0.005 * cos(theta * 2.0 - t * 0.55);
+    float innerMask = (1.0 - smoothstep(coreEdge - 0.026, coreEdge + 0.012, r)) * coreArchSafe;
     if (innerMask > 0.001) {
       float omega = 0.42;
-      float breathe = 1.0 + 0.016 * sin(t * 1.35 - r * 14.0);
-      float rSample = clamp(r * breathe, 0.001, 0.112);
-      float mildSpiral = 0.24 * (1.0 - smoothstep(0.0, 0.11, r));
+      float breathe = 1.0 + 0.015 * sin(t * 1.35 - r * 14.0);
+      float rSample = clamp(r * breathe, 0.001, 0.098);
+      float mildSpiral = 0.22 * (1.0 - smoothstep(0.0, 0.098, r));
       vec3 rotCol = texture2D(uTex, polarToUv(rSample, theta + t * omega + mildSpiral)).rgb;
       col = mix(col, rotCol, innerMask);
     }
 
-    // 2b. Outer purple/blue rift flames AND upper cloud-layer wisps (r up to 0.42, strictly dual-gated by riftEnergyGate!).
-    //     Because both baseCol and flowCol must be glowing purple/cyan energy, solid buildings/roofs/gantries get 0.0 warp!
-    float baseEnergy = riftEnergyGate(baseCol);
-    float notHouseWindow = 1.0 - smoothstep(0.845, 0.870, puddleUv.x) * smoothstep(0.20, 0.26, puddleUv.y);
-    float cloudRiftZone = (1.0 - smoothstep(0.24, 0.43, r)) * smoothstep(0.58, 0.64, puddleUv.x) * aboveStairs * notHouseWindow;
-    float outerEnergyMask = baseEnergy * cloudRiftZone * (1.0 - innerMask * 0.85);
+    // 2b. Outer vivid flames + distant pale-purple black-hole edge wisps reaching far into the storm clouds (r up to 0.58)!
+    float vividGate = riftEnergyGate(baseCol);
+    // Open upper sky mask (strictly clear of viaduct, gantry, and right-hand houses/windows)
+    float openUpperSky = (1.0 - smoothstep(0.24, 0.34, puddleUv.y))
+      * smoothstep(0.54, 0.62, puddleUv.x + (0.28 - puddleUv.y) * 0.42)
+      * (1.0 - smoothstep(0.835, 0.875, puddleUv.x) * smoothstep(0.10, 0.18, puddleUv.y));
+    float paleGate = riftPaleGate(baseCol) * openUpperSky;
+
+    float nearRiftMask = vividGate * (1.0 - smoothstep(0.22, 0.38, r)) * coreArchSafe;
+    float farRiftMask = max(vividGate * openUpperSky, paleGate) * (1.0 - smoothstep(0.32, 0.58, r));
+    float outerEnergyMask = clamp(max(nearRiftMask, farRiftMask) * (1.0 - innerMask * 0.85), 0.0, 1.0);
 
     if (outerEnergyMask > 0.002) {
-      // Counter-clockwise tangential flow + gentle inward pull into the rift, active all the way up into the storm clouds!
-      float flowStrength = (0.15 + 0.10 * exp(-r * 4.5)) * smoothstep(0.04, 0.10, r);
-      vec2 flow = (ccwTan * flowStrength + inward * (flowStrength * 0.26));
+      // Smooth counter-clockwise swirl + gentle inward pull across both near ring and distant pale cloud edges!
+      float flowStrength = (0.14 + 0.11 * exp(-r * 3.8)) * smoothstep(0.04, 0.10, r);
+      vec2 flow = ccwTan * flowStrength + inward * (flowStrength * 0.24);
       vec2 flowUv = vec2(flow.x / ASPECT, flow.y);
 
-      float cycle = t * 0.36;
+      float cycle = t * 0.34;
       float p0 = fract(cycle);
       float p1 = fract(cycle + 0.5);
       float blendW = abs(2.0 * p0 - 1.0);
@@ -165,60 +180,60 @@ void main() {
       vec3 s1 = texture2D(uTex, clamp(puddleUv - flowUv * (p1 - 0.5), 0.001, 0.999)).rgb;
       vec3 flowCol = mix(s0, s1, blendW);
 
-      // Dual-guard: only blend where sampled pixels are also purple/cyan rift energy (prevents pulling dark roofs into wisps).
-      float sampleEnergy = riftEnergyGate(flowCol);
-      float safeBlend = outerEnergyMask * smoothstep(0.08, 0.32, sampleEnergy);
+      // Dual-guard: only blend where sampled pixels are also rift/pale-cloud energy (zero building bleed!).
+      float sampleGate = max(riftEnergyGate(flowCol), riftPaleGate(flowCol) * openUpperSky);
+      float safeBlend = outerEnergyMask * smoothstep(0.05, 0.24, sampleGate);
       col = mix(col, flowCol, safeBlend);
 
-      // Counter-clockwise traveling violet/cyan plasma pulse along the rift & cloud tendrils!
-      float ccwWave = 0.5 + 0.5 * sin(theta * 3.0 + t * 2.1 - r * 16.0);
-      col += vec3(0.11, 0.06, 0.24) * outerEnergyMask * ccwWave;
+      // Counter-clockwise traveling violet/pale-blue luminous wave out to the distant rift edge!
+      float ccwWave = 0.5 + 0.5 * sin(theta * 3.0 + t * 2.0 - r * 14.0);
+      col += vec3(0.10, 0.06, 0.22) * outerEnergyMask * ccwWave;
     }
 
-    // 2c. Open storm-cloud swirl above the black hole (y < 0.26, strictly clear of viaduct & right rooftops).
-    float openCloudSky = (1.0 - smoothstep(0.16, 0.27, puddleUv.y))
-      * smoothstep(0.56, 0.66, puddleUv.x)
-      * (1.0 - smoothstep(0.84, 0.91, puddleUv.x) * smoothstep(0.07, 0.15, puddleUv.y));
-    if (openCloudSky > 0.002) {
-      float cloudSpiral = fbm(vec2(theta * 1.4 + t * 0.24 + r * 3.2, r * 6.5 - t * 0.16));
-      float cloudSwirlMask = smoothstep(0.36, 0.78, cloudSpiral) * openCloudSky;
-      vec3 cloudRiftTint = mix(vec3(0.14, 0.12, 0.26), vec3(0.46, 0.28, 0.84), exp(-r * 3.2));
-      col += cloudRiftTint * cloudSwirlMask * 0.24;
+    // 2c. Swirling storm-cloud vortex haze in the open sky above & around the black hole.
+    if (openUpperSky > 0.002) {
+      float cloudSpiral = fbm(vec2(theta * 1.6 + t * 0.26 + r * 3.0, r * 6.2 - t * 0.18));
+      float cloudSwirlMask = smoothstep(0.32, 0.76, cloudSpiral) * openUpperSky;
+      vec3 cloudRiftTint = mix(vec3(0.18, 0.16, 0.34), vec3(0.52, 0.34, 0.90), exp(-r * 2.6));
+      col += cloudRiftTint * cloudSwirlMask * 0.30;
     }
 
     // Gentle deep event-horizon breathing right at the abyssal center.
-    float corePulse = (1.0 - smoothstep(0.015, 0.072, r)) * coreArchSafe;
+    float corePulse = (1.0 - smoothstep(0.015, 0.068, r)) * coreArchSafe;
     col *= 1.0 - corePulse * (0.14 + 0.08 * sin(t * 1.6));
   }
 
-  // 3. Drifting FBM volumetric smoke & misty haze (烟云气息) rolling across the wet alley & sky.
-  float lowSmokeZone = smoothstep(0.46, 0.84, safeUv.y) * (1.0 - smoothstep(0.87, 1.0, safeUv.y));
-  float skySmokeZone = (1.0 - smoothstep(0.16, 0.54, safeUv.y)) * smoothstep(0.24, 0.82, safeUv.x);
+  // 3. Clearly visible curling volumetric smoke & misty haze (烟云缭绕) drifting across the wet alley, bridge arches & sky!
+  float lowSmokeZone = smoothstep(0.42, 0.80, safeUv.y) * (1.0 - smoothstep(0.88, 1.0, safeUv.y));
+  float midSmokeZone = smoothstep(0.28, 0.56, safeUv.y) * (1.0 - smoothstep(0.64, 0.86, safeUv.y)) * smoothstep(0.22, 0.68, safeUv.x);
+  float skySmokeZone = (1.0 - smoothstep(0.18, 0.52, safeUv.y)) * smoothstep(0.28, 0.84, safeUv.x);
 
-  float mistA = fbm(vec2(safeUv.x * 2.9 - t * 0.052, safeUv.y * 2.3 + t * 0.014));
-  float mistB = fbm(vec2(safeUv.x * 4.8 - t * 0.082 + 4.3, safeUv.y * 3.5 - t * 0.018));
-  float mistShape = smoothstep(0.32, 0.82, mistA * 0.58 + mistB * 0.42);
+  float mistA = fbm(vec2(safeUv.x * 2.8 - t * 0.068, safeUv.y * 2.2 + sin(safeUv.x * 3.0 + t * 0.35) * 0.18));
+  float mistB = fbm(vec2(safeUv.x * 4.6 - t * 0.105 + 4.3, safeUv.y * 3.4 - t * 0.025));
+  float mistShape = smoothstep(0.28, 0.78, mistA * 0.56 + mistB * 0.44);
+  float curlWisp = smoothstep(0.42, 0.84, fbm(vec2(safeUv.x * 3.6 - t * 0.09, safeUv.y * 2.8 + mistA * 0.65)));
 
-  float portalGlow = exp(-r * 3.0);
-  vec3 alleyMistColor = mix(vec3(0.24, 0.22, 0.38), vec3(0.56, 0.44, 0.88), portalGlow * 0.74);
-  vec3 skyMistColor = mix(vec3(0.18, 0.20, 0.34), vec3(0.48, 0.38, 0.84), portalGlow * 0.82);
+  float portalGlow = exp(-r * 2.6);
+  vec3 alleyMistColor = mix(vec3(0.32, 0.30, 0.48), vec3(0.66, 0.54, 0.96), portalGlow * 0.72);
+  vec3 skyMistColor = mix(vec3(0.24, 0.26, 0.44), vec3(0.56, 0.44, 0.92), portalGlow * 0.80);
 
-  float mistDensity = uReduced > 0.5 ? 0.14 : 0.28;
+  float mistDensity = uReduced > 0.5 ? 0.18 : 0.42;
   col = mix(col, alleyMistColor, mistShape * lowSmokeZone * mistDensity);
-  col += skyMistColor * mistShape * skySmokeZone * (uReduced > 0.5 ? 0.09 : 0.18);
+  col += alleyMistColor * curlWisp * midSmokeZone * (uReduced > 0.5 ? 0.08 : 0.20);
+  col += skyMistColor * mistShape * skySmokeZone * (uReduced > 0.5 ? 0.10 : 0.24);
 
-  // 4. Delicate misty backlit drizzle (细密朦胧细雨, gentle & atmospheric).
-  float rFar = rainLayer(safeUv, 108.0, 9.2, 0.38, 0.13, t, 1.7);
-  float rMid = rainLayer(safeUv, 74.0, 6.8, 0.52, 0.15, t, 7.3);
-  float rNear = rainLayer(safeUv, 48.0, 4.9, 0.66, 0.16, t, 14.9);
+  // 4. Clearly visible soft misty backlit drizzle (毛毛细雨 — gentle, layered, poetic).
+  float rFar = rainLayer(safeUv, 82.0, 7.6, 0.40, 0.13, t, 1.7);
+  float rMid = rainLayer(safeUv, 56.0, 5.8, 0.54, 0.15, t, 7.3);
+  float rNear = rainLayer(safeUv, 38.0, 4.4, 0.68, 0.16, t, 14.9);
 
   float sceneLight = dot(col, vec3(0.299, 0.587, 0.114));
-  float rainLighting = 0.45 + 0.85 * portalGlow + 0.65 * smoothstep(0.06, 0.48, sceneLight);
-  float rightReveal = 0.52 + 0.48 * smoothstep(0.22, 0.62, safeUv.x);
+  float rainLighting = 0.62 + 0.88 * portalGlow + 0.65 * smoothstep(0.05, 0.45, sceneLight);
+  float rightReveal = 0.64 + 0.36 * smoothstep(0.18, 0.58, safeUv.x);
 
-  float rainSum = (rFar * 0.11 + rMid * 0.15 + rNear * 0.11) * rainLighting * rightReveal;
-  vec3 rainColor = mix(vec3(0.74, 0.82, 0.98), vec3(0.86, 0.76, 1.0), portalGlow * 0.65);
-  col += rainColor * rainSum * (uReduced > 0.5 ? 0.40 : 1.0);
+  float rainSum = (rFar * 0.18 + rMid * 0.25 + rNear * 0.20) * rainLighting * rightReveal;
+  vec3 rainColor = mix(vec3(0.78, 0.86, 1.0), vec3(0.90, 0.80, 1.0), portalGlow * 0.62);
+  col += rainColor * rainSum * (uReduced > 0.5 ? 0.45 : 1.0);
 
   // Expanding soft raindrop rings glimmering on the purple wet pavement puddles.
   if (puddleZone > 0.01 && uReduced < 0.5) {
@@ -226,11 +241,11 @@ void main() {
     vec2 rCell = floor(rp);
     vec2 rf = fract(rp) - 0.5;
     float rh = hash21(rCell + 51.2);
-    if (rh > 0.64) {
+    if (rh > 0.60) {
       float age = fract(t * (0.28 + 0.16 * fract(rh * 13.7)) + rh);
       float ringDist = abs(length(rf * vec2(1.0, 2.2)) - age * 0.44);
-      float ring = smoothstep(0.048, 0.0, ringDist) * (1.0 - age) * (1.0 - age);
-      col += rainColor * ring * 0.25 * puddleZone;
+      float ring = smoothstep(0.052, 0.0, ringDist) * (1.0 - age) * (1.0 - age);
+      col += rainColor * ring * 0.32 * puddleZone;
     }
   }
 
