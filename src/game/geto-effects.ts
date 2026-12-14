@@ -5,15 +5,7 @@ import type { Effect, Player } from './types';
 
 const FLOOR = 448;
 
-function drawPlayfulCloudWhipArc(
-  c: Canvas,
-  radius: number,
-  from: number,
-  to: number,
-  thickness: number,
-  fade: number,
-  reduced: boolean,
-): void {
+function drawPlayfulCloudWhipArc(c: Canvas, radius: number, from: number, to: number, thickness: number, fade: number, reduced: boolean): void {
   const steps = 22;
   const span = to - from;
   if (Math.abs(span) < 0.06 || fade <= 0.02) return;
@@ -276,11 +268,31 @@ export function drawGetoRelease(c: Canvas, fx: Effect, reduced: boolean): void {
       if (!reduced) {
         for (let i = 0; i < 6; i++) {
           const s = fx.id * 11 + i * 23;
-          shard(c, hitX - 24 + seed01(s) * 28, hitY + (seed01(s + 2) - 0.5) * 44, 48 + seed01(s + 4) * 42, -16 + seed01(s + 6) * 24, 0.22, i % 2 === 0 ? '#ffd87c' : '#ff3048');
+          shard(
+            c,
+            hitX - 24 + seed01(s) * 28,
+            hitY + (seed01(s + 2) - 0.5) * 44,
+            48 + seed01(s + 4) * 42,
+            -16 + seed01(s + 6) * 24,
+            0.22,
+            i % 2 === 0 ? '#ffd87c' : '#ff3048',
+          );
         }
       }
       drawShockRing3D(c, hitX, hitY, 14 + sweep * 26, 36 + sweep * 32, -0.25, '#e8223c', '#ffe49e', 3.6 * beatFade, beatFade * 0.9);
-      drawCrossStarburst(c, hitX, hitY, (reduced ? 66 : 136) * beatFade, (reduced ? 44 : 88) * beatFade, 9 * beatFade, '#ff384e', '#ffe8a4', -0.2, beatFade, reduced);
+      drawCrossStarburst(
+        c,
+        hitX,
+        hitY,
+        (reduced ? 66 : 136) * beatFade,
+        (reduced ? 44 : 88) * beatFade,
+        9 * beatFade,
+        '#ff384e',
+        '#ffe8a4',
+        -0.2,
+        beatFade,
+        reduced,
+      );
     } else if (beat === 1) {
       // Beat 2: Fierce Reverse Diagonal Cross-Lash + Cursed Violet Lightning!
       const rad = span * 0.62;
@@ -306,7 +318,19 @@ export function drawGetoRelease(c: Canvas, fx: Effect, reduced: boolean): void {
         c.stroke();
       }
       drawShockRing3D(c, hitX, hitY, 16 + sweep * 30, 40 + sweep * 38, 0.22, '#c858ff', '#ffe49e', 3.8 * beatFade, beatFade * 0.92);
-      drawCrossStarburst(c, hitX, hitY, (reduced ? 72 : 148) * beatFade, (reduced ? 46 : 96) * beatFade, 10 * beatFade, '#ff3850', '#ffe49e', 0.34, beatFade, reduced);
+      drawCrossStarburst(
+        c,
+        hitX,
+        hitY,
+        (reduced ? 72 : 148) * beatFade,
+        (reduced ? 46 : 96) * beatFade,
+        10 * beatFade,
+        '#ff3850',
+        '#ffe49e',
+        0.34,
+        beatFade,
+        reduced,
+      );
     } else {
       // Beat 3: Catastrophic Playful Cloud Heavy Slam Finisher (碎地赤金重击爆裂)!
       const slam = easeOut(unit(beatT * 2.1));
@@ -344,7 +368,19 @@ export function drawGetoRelease(c: Canvas, fx: Effect, reduced: boolean): void {
       drawShockRing3D(c, hitX, 0, 20 + slam * 44, 48 + slam * 56, 0, '#ff2c44', '#ffe8a4', 4.8 * beatFade, beatFade * 0.95);
       drawShockRing3D(c, hitX - 18, floorOff - 4, 28 + slam * 68, 16 + slam * 16, 0, '#b84cff', '#ffe092', 3.4 * beatFade, beatFade * 0.88);
       if (!reduced) c.globalCompositeOperation = 'lighter';
-      drawCrossStarburst(c, hitX, -4, (reduced ? 84 : 176) * beatFade, (reduced ? 58 : 118) * beatFade, 13 * beatFade, '#ff344a', '#fff0c4', 0.12, beatFade, reduced);
+      drawCrossStarburst(
+        c,
+        hitX,
+        -4,
+        (reduced ? 84 : 176) * beatFade,
+        (reduced ? 58 : 118) * beatFade,
+        13 * beatFade,
+        '#ff344a',
+        '#fff0c4',
+        0.12,
+        beatFade,
+        reduced,
+      );
     }
 
     c.restore();

@@ -9,16 +9,7 @@ const FLOOR = 448;
  * Draws a crisp glowing anime katana (tsuka hilt, gold tsuba guard, razor steel blade + aura rim)
  * centered near its grip/midpoint for sword rain & spinning tempest blades.
  */
-export function drawAnimeKatana(
-  c: Canvas,
-  x: number,
-  y: number,
-  length: number,
-  angle: number,
-  accent: string,
-  alpha: number,
-  scale = 1,
-): void {
+export function drawAnimeKatana(c: Canvas, x: number, y: number, length: number, angle: number, accent: string, alpha: number, scale = 1): void {
   if (alpha <= 0.02 || length <= 4) return;
   const bladeLen = length * 0.76 * scale;
   const hiltLen = length * 0.24 * scale;
@@ -101,7 +92,18 @@ export function drawYutaSwordRain(c: Canvas, fx: Effect, reduced: boolean): void
         const pulse = easeOut(unit((t - i * 0.04) * 3.1));
         if (pulse <= 0.01) continue;
         const dist = side * (28 + span * 0.46 * (0.12 + pulse * 0.88));
-        drawShockRing3D(c, dist, 0, 12 + pulse * 22, 30 + pulse * 72, 0, i % 2 === 0 ? '#ff4cb8' : '#b268ff', '#ffffff', (4.8 - i * 0.7) * spFade, spFade * 0.9);
+        drawShockRing3D(
+          c,
+          dist,
+          0,
+          12 + pulse * 22,
+          30 + pulse * 72,
+          0,
+          i % 2 === 0 ? '#ff4cb8' : '#b268ff',
+          '#ffffff',
+          (4.8 - i * 0.7) * spFade,
+          spFade * 0.9,
+        );
       }
     }
     // Bold glowing Cursed Speech calligraphy 「止」!
@@ -183,9 +185,20 @@ export function drawYutaSwordRain(c: Canvas, fx: Effect, reduced: boolean): void
         c.save();
         if (!reduced) c.globalCompositeOperation = 'lighter';
         // Rising narrow blade-impact light spike & ground shock ring!
-        shard(c, targetX, FLOOR - 4, Math.sin(tilt) * 16, -(64 + z * 54) * (0.4 + 0.6 * post / 0.42), 0.26, i % 2 === 0 ? '#86eeff' : '#ff72cc');
-        shard(c, targetX, FLOOR - 4, Math.sin(tilt) * 10, -(44 + z * 34) * (0.4 + 0.6 * post / 0.42), 0.13, '#ffffff');
-        drawShockRing3D(c, targetX, FLOOR - 3, 14 + (post / 0.42) * 34, 8 + (post / 0.42) * 12, 0, i % 2 === 0 ? '#7eeeff' : '#ff68c4', '#ffffff', 2.6 * bf, bf * 0.9);
+        shard(c, targetX, FLOOR - 4, Math.sin(tilt) * 16, -(64 + z * 54) * (0.4 + (0.6 * post) / 0.42), 0.26, i % 2 === 0 ? '#86eeff' : '#ff72cc');
+        shard(c, targetX, FLOOR - 4, Math.sin(tilt) * 10, -(44 + z * 34) * (0.4 + (0.6 * post) / 0.42), 0.13, '#ffffff');
+        drawShockRing3D(
+          c,
+          targetX,
+          FLOOR - 3,
+          14 + (post / 0.42) * 34,
+          8 + (post / 0.42) * 12,
+          0,
+          i % 2 === 0 ? '#7eeeff' : '#ff68c4',
+          '#ffffff',
+          2.6 * bf,
+          bf * 0.9,
+        );
         c.restore();
       }
     }
@@ -229,7 +242,19 @@ export function drawYutaSwordRain(c: Canvas, fx: Effect, reduced: boolean): void
       const ringR = 44 + easeOut(hitT * 2.2) * (reduced ? 150 : 240);
       drawShockRing3D(c, giantX, FLOOR - 8, ringR, ringR * 0.24, 0, '#ff56ba', '#ffffff', 6 * burstFade, burstFade * 0.96);
       drawShockRing3D(c, giantX, FLOOR - 42, ringR * 0.72, ringR * 0.52, 0, '#88eeff', '#ffffff', 4 * burstFade, burstFade * 0.84);
-      drawCrossStarburst(c, giantX, FLOOR - 36, (reduced ? 110 : 225) * burstFade, (reduced ? 72 : 148) * burstFade, 16 * burstFade, '#ff58ba', '#ffffff', 0.08, burstFade, reduced);
+      drawCrossStarburst(
+        c,
+        giantX,
+        FLOOR - 36,
+        (reduced ? 110 : 225) * burstFade,
+        (reduced ? 72 : 148) * burstFade,
+        16 * burstFade,
+        '#ff58ba',
+        '#ffffff',
+        0.08,
+        burstFade,
+        reduced,
+      );
       c.restore();
     }
   }
@@ -574,7 +599,19 @@ export function drawYutaSwordTempest(c: Canvas, fx: Effect, reduced: boolean): v
       const bf = (1 - progress / 0.56) ** 1.25;
       if (!reduced) c.globalCompositeOperation = 'lighter';
       drawShockRing3D(c, -24, FLOOR - height * 0.44, 48 + surge * 92, height * 0.58, 0, '#ff64c4', '#ffffff', 6.2 * bf, bf * 0.95);
-      drawCrossStarburst(c, -12, FLOOR - height * 0.44, (reduced ? 130 : 265) * bf, (reduced ? 95 : 190) * bf, 18 * bf, '#ff60c2', '#ffffff', progress * 2.2, bf, reduced);
+      drawCrossStarburst(
+        c,
+        -12,
+        FLOOR - height * 0.44,
+        (reduced ? 130 : 265) * bf,
+        (reduced ? 95 : 190) * bf,
+        18 * bf,
+        '#ff60c2',
+        '#ffffff',
+        progress * 2.2,
+        bf,
+        reduced,
+      );
     }
     c.restore();
   }

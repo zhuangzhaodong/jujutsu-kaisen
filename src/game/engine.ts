@@ -143,7 +143,17 @@ type EnemyBolt = {
   attack: number;
 };
 type Visual = Effect & { age: number; life: number; contact?: { age: number; duration: number } };
-type FollowThrough = { frame: number; area: Box; skill: Skill; amount: number; push: number; stun: number; facing: Facing; power?: 'medium' | 'heavy'; knockdown?: true };
+type FollowThrough = {
+  frame: number;
+  area: Box;
+  skill: Skill;
+  amount: number;
+  push: number;
+  stun: number;
+  facing: Facing;
+  power?: 'medium' | 'heavy';
+  knockdown?: true;
+};
 type DragonWave = {
   visual: Visual;
   originX: number;
@@ -1383,7 +1393,7 @@ export class Battle {
         this.cues.push({ kind: 'technique', cue: 'purple-impact' });
       }
       const flyProgress = clamp((t - RAINBOW_DRAGON_LAUNCH_FRAC) / (1 - RAINBOW_DRAGON_LAUNCH_FRAC), 0, 1);
-      const glide = flyProgress < 0.18 ? ((flyProgress / 0.18) ** 1.65) * 0.16 : 0.16 + ((flyProgress - 0.18) / 0.82) * 0.84;
+      const glide = flyProgress < 0.18 ? (flyProgress / 0.18) ** 1.65 * 0.16 : 0.16 + ((flyProgress - 0.18) / 0.82) * 0.84;
       const hoverX = originX + facing * 74;
       const totalTravel = Math.max(580, span + 140);
       const dragonX = hoverX + facing * (glide * totalTravel);

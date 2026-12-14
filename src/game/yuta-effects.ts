@@ -57,19 +57,7 @@ export function drawYutaWindup(c: Canvas, player: Player, x: number, y: number, 
     line(c, hiltX, hiltY, hiltX + player.facing * railLen, hiltY - 4, '#ffffff', 1.8);
     c.restore();
 
-    drawCrossStarburst(
-      c,
-      hiltX,
-      hiltY,
-      (reduced ? 72 : 152) * star,
-      (reduced ? 44 : 88) * star,
-      9 * star,
-      '#58dcff',
-      '#ffffff',
-      -0.16,
-      star,
-      reduced,
-    );
+    drawCrossStarburst(c, hiltX, hiltY, (reduced ? 72 : 152) * star, (reduced ? 44 : 88) * star, 9 * star, '#58dcff', '#ffffff', -0.16, star, reduced);
   } else if (id === 'yuta-speech') {
     // Cursed Speech · Ten-Thousand Blade Judgement (咒言·万剑裁决): Snake & Fangs sigil + sky blade glints!
     const mouthX = player.x + player.facing * 22;
@@ -285,7 +273,19 @@ export function drawYutaRelease(c: Canvas, fx: Effect, reduced: boolean): void {
       drawTaperedCut(cxNode, cyNode, dx * 1.08, dy * 1.08, 3.8 * wScale, i % 3 === 0 ? '#ff6ec8' : '#70eaff');
       drawTaperedCut(cxNode, cyNode, dx * 0.96, dy * 0.96, 1.7 * wScale, '#ffffff');
       if (!reduced && i % 2 === 0) {
-        drawCrossStarburst(c, cxNode, cyNode, 26 * cutFade, 16 * cutFade, 3 * cutFade, i % 3 === 0 ? '#ff74cc' : '#7eeeff', '#ffffff', ang, cutFade * 0.85, false);
+        drawCrossStarburst(
+          c,
+          cxNode,
+          cyNode,
+          26 * cutFade,
+          16 * cutFade,
+          3 * cutFade,
+          i % 3 === 0 ? '#ff74cc' : '#7eeeff',
+          '#ffffff',
+          ang,
+          cutFade * 0.85,
+          false,
+        );
       }
       c.restore();
     }
@@ -307,7 +307,7 @@ export function drawYutaRelease(c: Canvas, fx: Effect, reduced: boolean): void {
         const z = seed01(fx.id * 11 + i * 23.1);
         const nx = span * (0.18 + z * 0.76);
         const a = (i / shardCount) * TAU + z * 0.5;
-        const dist = (16 + detonateExpand * (52 + z * 68));
+        const dist = 16 + detonateExpand * (52 + z * 68);
         const sz = (7 + z * 11) * (1 - detonateT * 0.35);
         const tint = i % 3 === 0 ? '#eefcffeb' : i % 3 === 1 ? '#6ee6ffd0' : '#ff9ad6d6';
         drawCrystalBladeShard(c, nx + Math.cos(a) * dist, Math.sin(a) * dist * 0.85, sz, a + detonateT * 5 * (i % 2 === 0 ? 1 : -1), tint);
@@ -315,9 +315,32 @@ export function drawYutaRelease(c: Canvas, fx: Effect, reduced: boolean): void {
 
       if (!reduced) c.globalCompositeOperation = 'lighter';
       for (const frac of [0.32, 0.64, 0.9] as const) {
-        drawShockRing3D(c, span * frac, 0, 16 + detonateExpand * 38, 42 + detonateExpand * 58, -0.2, frac === 0.64 ? '#ff64c4' : '#6ae8ff', '#ffffff', 4 * burstFade, burstFade * 0.92);
+        drawShockRing3D(
+          c,
+          span * frac,
+          0,
+          16 + detonateExpand * 38,
+          42 + detonateExpand * 58,
+          -0.2,
+          frac === 0.64 ? '#ff64c4' : '#6ae8ff',
+          '#ffffff',
+          4 * burstFade,
+          burstFade * 0.92,
+        );
       }
-      drawCrossStarburst(c, span * 0.66, -4, (reduced ? 94 : 205) * burstFade, (reduced ? 62 : 128) * burstFade, 15 * burstFade, '#6ae8ff', '#ffffff', 0.1, burstFade, reduced);
+      drawCrossStarburst(
+        c,
+        span * 0.66,
+        -4,
+        (reduced ? 94 : 205) * burstFade,
+        (reduced ? 62 : 128) * burstFade,
+        15 * burstFade,
+        '#6ae8ff',
+        '#ffffff',
+        0.1,
+        burstFade,
+        reduced,
+      );
     }
 
     c.restore();

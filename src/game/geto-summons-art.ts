@@ -60,7 +60,7 @@ export function drawRainbowDragon(c: Canvas, originX: number, floorY: number, fa
     // Phase 3: Sonic Launch & Majestic Undulating Glide Across the Battlefield!
     flyProgress = unit((t - RAINBOW_DRAGON_LAUNCH_FRAC) / (1 - RAINBOW_DRAGON_LAUNCH_FRAC));
     // Smooth acceleration into steady readable cruise (not an instant blink!).
-    const glide = flyProgress < 0.18 ? ((flyProgress / 0.18) ** 1.65) * 0.16 : 0.16 + ((flyProgress - 0.18) / 0.82) * 0.84;
+    const glide = flyProgress < 0.18 ? (flyProgress / 0.18) ** 1.65 * 0.16 : 0.16 + ((flyProgress - 0.18) / 0.82) * 0.84;
     dragonX = hoverX + facing * (glide * totalTravel);
     dragonY = hoverY + Math.sin(flyProgress * Math.PI * 3.0) * 24 + glide * 18;
     dragonScale = 1.06;
