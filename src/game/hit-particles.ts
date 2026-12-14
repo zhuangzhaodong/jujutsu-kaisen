@@ -99,27 +99,55 @@ function drawHeroNormalImpact(c: CanvasRenderingContext2D, s: PooledShockwave, f
   }
 
   if (hero === 'geto') {
-    // 夏油杰：特级咒具·游云赤金暗紫重击爆裂闪（无圆圈）
+    // 夏油杰：暗墨紫金体术震掌爆裂（高对比墨痕斜斩 + 紫金冲击弧 + 锐利电弧，摒弃模糊光团）
+    const arcR = 32 * spread;
     c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = peak * 0.82;
-    const bloom = c.createRadialGradient(0, 0, 1, 0, 0, 36 * spread);
-    bloom.addColorStop(0, '#fff2cf');
-    bloom.addColorStop(0.38, '#ff5c5eb8');
-    bloom.addColorStop(0.75, '#8c2cff55');
-    bloom.addColorStop(1, '#260a3800');
-    c.fillStyle = bloom;
+    // 1. Crisp concave martial-palm shock crescent (high-contrast sumi ink + amethyst + antique gold).
+    c.lineCap = 'round';
+    c.globalAlpha = peak * 0.94;
+    c.strokeStyle = '#0c0518ee';
+    c.lineWidth = 9.5 * (1 - frac * 0.45);
     c.beginPath();
-    c.arc(0, 0, 36 * spread, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
+    c.arc(-8 * spread, 0, arcR, -1.05, 1.05);
+    c.stroke();
 
-    c.globalAlpha = peak * 0.96;
-    shard(c, -14 * spread, 6, 62 * spread, -14 * spread, 0.42, '#1c0824eb');
-    shard(c, -6, 2, 54 * spread, -12 * spread, 0.24, '#ff4856');
-    shard(c, 0, 0, 46 * spread, -9 * spread, 0.16, '#ffd884');
-    shard(c, 2, -2, 34 * spread, 22 * spread, 0.16, '#d67eff');
-    drawCrossStarburst(c, 0, 0, 48 * spread, 32 * spread, 5.5 * peak, '#ff525e', '#ffe49e', 0.22, peak * 0.92, false);
+    c.strokeStyle = '#8b3dff';
+    c.lineWidth = 4.6 * (1 - frac * 0.42);
+    c.beginPath();
+    c.arc(-6 * spread, 0, arcR + 1.5, -0.96, 0.96);
+    c.stroke();
+
+    c.strokeStyle = '#ffd982';
+    c.lineWidth = 2.2 * (1 - frac * 0.35);
+    c.beginPath();
+    c.arc(-4 * spread, 0, arcR + 2.8, -0.82, 0.82);
+    c.stroke();
+
+    // 2. Razor diagonal dark-ink fracture slashes & gold core flash!
+    shard(c, -22 * spread, 12 * spread, 74 * spread, -26 * spread, 0.24, '#0c0518f0');
+    shard(c, -18 * spread, 10 * spread, 66 * spread, -23 * spread, 0.13, '#ffd982');
+    shard(c, -14 * spread, -13 * spread, 52 * spread, 25 * spread, 0.18, '#160828e6');
+    shard(c, -10 * spread, -10 * spread, 46 * spread, 21 * spread, 0.1, '#d898ff');
+
+    // 3. Crackling antique-gold cursed-energy arcs snapping off the impact!
+    c.strokeStyle = '#fff0c4';
+    c.lineWidth = 1.9;
+    c.globalAlpha = peak * 0.92;
+    c.beginPath();
+    c.moveTo(-4, 0);
+    c.lineTo(14 * spread, -11 * spread);
+    c.lineTo(24 * spread, -4 * spread);
+    c.lineTo(42 * spread, -17 * spread);
+    c.moveTo(0, 2);
+    c.lineTo(16 * spread, 12 * spread);
+    c.lineTo(26 * spread, 6 * spread);
+    c.lineTo(38 * spread, 19 * spread);
+    c.stroke();
+
+    // 4. Crisp white-gold palm-strike starburst glint (sharp anime impact, no muddy halo).
+    c.globalCompositeOperation = 'lighter';
+    drawCrossStarburst(c, 4 * spread, 0, 52 * spread, 24 * spread, 4.6 * peak, '#a64dff', '#ffe8a8', -0.18, peak * 0.94, false);
+    c.restore();
     return;
   }
 
@@ -181,7 +209,7 @@ function normalSparkColor(heroId: HeroId | undefined, i: number): string {
     case 'megumi':
       return i % 3 === 0 ? '#5ad8c8' : i % 3 === 1 ? '#0a0e18' : '#d6f0ee';
     case 'geto':
-      return i % 3 === 0 ? '#ffd884' : i % 3 === 1 ? '#ff505c' : '#c068ff';
+      return i % 4 === 0 ? '#ffe39a' : i % 4 === 1 ? '#b064ff' : i % 4 === 2 ? '#fff4d4' : '#1b0d2c';
     case 'yuta':
       return i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ff9ed0' : '#d2eaff';
     case 'gojo':

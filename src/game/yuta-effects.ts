@@ -1,37 +1,26 @@
 import { drawRikaUltimateStand } from './creature-sprites';
 import { drawCrossStarburst, drawShockRing3D } from './limitless-sakuga';
-import { drawGlowingSphere3D, type Sphere3DPalette } from './sphere-3d';
 import { crescent, decay, disc, easeOut, line, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 import type { Effect, Player } from './types';
+import { ultimatePlate } from './ultimate-cinematics';
+import { drawAnimeKatana, drawYutaSwordRain, drawYutaSwordTempest } from './yuta-tempest';
 
 const FLOOR = 448;
 
-const PURE_LOVE_PALETTE: Sphere3DPalette = {
-  core: '#ffffff',
-  mid: '#e63e9c',
-  rim: '#ffe0f4',
-  glow: '#ff64bc',
-  deep: '#560b44',
-  haze: '#2b052400',
-  spark: '#ffb4e4',
-  sparkAlt: '#9cecff',
-};
-
-function drawThinIceShard(c: Canvas, x: number, y: number, sz: number, rot: number, tint: string): void {
+function drawCrystalBladeShard(c: Canvas, x: number, y: number, sz: number, rot: number, tint: string): void {
   c.save();
   c.translate(x, y);
   c.rotate(rot);
   c.beginPath();
-  c.moveTo(-sz * 0.9, -sz * 0.2);
-  c.lineTo(0, -sz * 0.85);
-  c.lineTo(sz * 1.15, -sz * 0.08);
-  c.lineTo(sz * 0.28, sz * 0.72);
-  c.lineTo(-sz * 0.72, sz * 0.45);
+  c.moveTo(-sz * 1.15, 0);
+  c.lineTo(0, -sz * 0.48);
+  c.lineTo(sz * 1.35, 0);
+  c.lineTo(0, sz * 0.48);
   c.closePath();
   c.fillStyle = tint;
   c.fill();
   c.strokeStyle = '#ffffffeb';
-  c.lineWidth = 1.4;
+  c.lineWidth = 1.3;
   c.stroke();
   c.restore();
 }
@@ -48,90 +37,136 @@ export function drawYutaWindup(c: Canvas, player: Player, x: number, y: number, 
     const ry = player.y - 68;
     disc(c, rx, ry, 24 + build * 36, 42 + build * 46, '#180624cc');
     drawShockRing3D(c, rx, ry, 22 + build * 34, 38 + build * 42, -0.15, '#d85eff', '#ffd4f4', 3, build * 0.92);
-    // Glowing cyclops Rika eye awakening inside the dark rift!
     const eyeR = 4 + build * 7;
     disc(c, rx + player.facing * 6, ry - 18, eyeR * 2.1, eyeR * 1.35, '#ff48b088');
     disc(c, rx + player.facing * 6, ry - 18, eyeR, eyeR * 0.7, '#ffffff');
     drawCrossStarburst(c, x, y, (reduced ? 56 : 112) * star, (reduced ? 38 : 74) * star, 7 * star, '#d65cff', '#ffe2f8', 0.14, star, reduced);
   } else if (id === 'yuta-ice') {
-    // Sky Manipulation (Thin Ice Breaker): grabbing and warping translucent glass space ahead!
-    const gx = x + player.facing * (34 + build * 20);
-    const gy = y - 6;
+    // Iaido Sky-Rending Flash (居合·断空斩): crouched hilt glint + contracting silver-cyan rings + forward dash aim rail!
+    const hiltX = player.x + player.facing * 12;
+    const hiltY = player.y - 44;
+    const pull = 46 * (1 - build * 0.76);
+    drawShockRing3D(c, hiltX, hiltY, pull, pull * 0.62, -0.25, '#6ae6ff', '#ffffff', 2.8, build * 0.94);
+
+    // Razor-sharp luminous iaido trajectory line telegraphing the flash-step cut ahead!
     c.save();
-    c.translate(gx, gy);
-    c.scale(player.facing, 1);
-    c.globalAlpha = build * 0.75;
-    c.fillStyle = '#8ceeff48';
-    c.strokeStyle = '#e0fbff';
-    c.lineWidth = 2.2;
-    c.beginPath();
-    c.moveTo(-18, -46 * build);
-    c.quadraticCurveTo(22, -14, 16, 44 * build);
-    c.quadraticCurveTo(-10, 12, -18, -46 * build);
-    c.closePath();
-    c.fill();
-    c.stroke();
-    // Fracture cracks spreading across the pinched sky surface!
-    line(c, -10, -24 * build, 18, 4, '#ffffff', 1.8);
-    line(c, 18, 4, -8, 28 * build, '#a8f2ff', 1.5);
+    if (!reduced) c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = build * 0.85;
+    const railLen = (reduced ? 180 : 285) * build;
+    line(c, hiltX, hiltY, hiltX + player.facing * railLen, hiltY - 4, '#66e4ff99', 5.2);
+    line(c, hiltX, hiltY, hiltX + player.facing * railLen, hiltY - 4, '#ffffff', 1.8);
     c.restore();
-    drawCrossStarburst(c, gx, gy, (reduced ? 58 : 118) * star, (reduced ? 38 : 76) * star, 7 * star, '#56d8ff', '#ffffff', -0.2, star, reduced);
+
+    drawCrossStarburst(
+      c,
+      hiltX,
+      hiltY,
+      (reduced ? 72 : 152) * star,
+      (reduced ? 44 : 88) * star,
+      9 * star,
+      '#58dcff',
+      '#ffffff',
+      -0.16,
+      star,
+      reduced,
+    );
   } else if (id === 'yuta-speech') {
-    // Snake & Fangs cursed speech sigil flaring around Yuta's cheek/mouth!
-    const mouthX = player.x + player.facing * 26;
+    // Cursed Speech · Ten-Thousand Blade Judgement (咒言·万剑裁决): Snake & Fangs sigil + sky blade glints!
+    const mouthX = player.x + player.facing * 22;
     const mouthY = y - 10;
-    const pull = 44 * (1 - build * 0.72);
+    const pull = 46 * (1 - build * 0.72);
     drawShockRing3D(c, mouthX, mouthY, pull, pull * 0.82, 0, '#ff4cb8', '#fff0fa', 2.8, build * 0.92);
-    // Stylized Snake & Fangs marks.
     c.strokeStyle = '#ff68c8';
     c.lineWidth = 2.6;
     c.beginPath();
     c.arc(mouthX, mouthY - 8, 8, Math.PI * 0.15, Math.PI * 0.85);
     c.stroke();
-    drawCrossStarburst(c, mouthX, mouthY, (reduced ? 58 : 118) * star, (reduced ? 44 : 86) * star, 7 * star, '#eb3eb8', '#ffd8f4', 0, star, reduced);
-  } else {
-    // Pure Love Beam · Authentic Mutual Love windup: Full Manifestation Rika looms behind Yuta charging the Pure Love 3D Orb!
-    const rikaX = player.x - player.facing * 36;
-    const rikaY = player.y - 6;
-    drawRikaUltimateStand(c, rikaX, rikaY, player.facing, 0.35 + build * 0.65, 1.2 + build * 0.16);
+    drawCrossStarburst(c, mouthX, mouthY, (reduced ? 62 : 126) * star, (reduced ? 44 : 88) * star, 8 * star, '#eb3eb8', '#ffd8f4', 0, star, reduced);
 
-    const orbX = x + player.facing * 34;
-    const orbY = y - 12;
-    const orbR = 14 + build * (reduced ? 26 : 38);
-    drawGlowingSphere3D(c, { x: orbX, y: orbY, radius: orbR, phase: amount * 8, palette: PURE_LOVE_PALETTE, reduced, intensity: 1.15 });
-    drawCrossStarburst(c, orbX, orbY, (reduced ? 72 : 158) * star, (reduced ? 48 : 106) * star, 11 * star, '#ff48a4', '#ffffff', amount * 0.3, star, reduced);
-
+    // Overhead spectral sword-array glints awakening high in the sky!
     if (!reduced) {
-      for (const side of [-1, 1] as const) {
-        const bx = player.x + side * (48 + build * 46);
-        line(c, bx, player.y - 2, bx + side * 8, player.y - 36 - build * 44, '#ffd4ec', 2.8);
+      for (let i = -2; i <= 2; i++) {
+        const sx = player.x + i * 74;
+        const sy = FLOOR - 292 - (2 - Math.abs(i)) * 18;
+        drawCrossStarburst(c, sx, sy, 32 * build, 18 * build, 3 * build, i % 2 === 0 ? '#7ceeff' : '#ff68c4', '#ffffff', 0, build * 0.82, false);
       }
     }
+  } else {
+    // Authentic Mutual Love · Wild Sword-Tempest (真赝相爱·狂风剑岚) windup:
+    // Full Manifestation Roaring Rika looms behind Yuta + swirling wild white-rose gale gathering onto his raised katana!
+    const rikaX = player.x - player.facing * 36;
+    const rikaY = player.y - 6;
+    drawRikaUltimateStand(c, rikaX, rikaY, player.facing, 0.35 + build * 0.65, 1.22 + build * 0.16);
+
+    // Rising embedded domain katanas flanking Yuta during the overhead cleave charge!
+    for (const side of [-1, 1] as const) {
+      const bx = player.x + side * (56 + build * 46);
+      drawAnimeKatana(c, bx, FLOOR - (42 + build * 46), 54 + build * 46, side * 0.24, side === 1 ? '#ff72c877' : '#8ceeff77', build * 0.9, 1);
+    }
+
+    // Wild white-silver-rose gale vortices coiling rapidly into Yuta's raised blade!
+    const tipX = x + player.facing * 12;
+    const tipY = Math.min(y - 18, player.y - 96);
+    const windR = 26 + build * (reduced ? 38 : 66);
+    c.save();
+    if (!reduced) c.globalCompositeOperation = 'lighter';
+    drawShockRing3D(c, tipX, tipY, windR * 1.18, windR * 0.42, -0.3 + amount * 2.2, '#8ee8ff', '#ffffff', 3.4, build * 0.92);
+    drawShockRing3D(c, tipX, tipY, windR * 0.86, windR * 0.34, 0.35 - amount * 2.6, '#ff68c4', '#ffffff', 2.8, build * 0.86);
+    if (!reduced) {
+      for (let i = 0; i < 14; i++) {
+        const s = i * 27.3 + 11;
+        const cyc = (amount * 2.8 + seed01(s)) % 1;
+        const a = (i / 14) * TAU + amount * 3.2;
+        const dist = (windR * 1.9 + 34) * (1 - cyc * 0.82);
+        c.globalAlpha = Math.sin(cyc * Math.PI) * 0.88;
+        shard(
+          c,
+          tipX + Math.cos(a) * dist,
+          tipY + Math.sin(a) * dist * 0.72,
+          -Math.cos(a) * 32,
+          -Math.sin(a) * 24,
+          0.18,
+          i % 3 === 0 ? '#ff8ad4' : i % 2 === 0 ? '#ffffff' : '#96e8ff',
+        );
+      }
+    }
+    drawCrossStarburst(c, tipX, tipY, (reduced ? 78 : 168) * star, (reduced ? 52 : 114) * star, 12 * star, '#ff58ba', '#ffffff', amount * 0.35, star, reduced);
+    c.restore();
   }
   c.restore();
 }
 
 export function drawYutaBackdrop(c: Canvas, fx: Effect, camera: number, width: number, height: number, reduced: boolean): void {
   const t = unit(fx.progress);
-  const fade = easeOut(unit(t * 5.2)) * decay(t, 0.72, 0.28);
+  const fade = easeOut(unit(t * 5.8)) * decay(t, 0.76, 0.24);
   if (fade <= 0.01) return;
 
   c.save();
-  // Authentic Mutual Love twilight rose-indigo sword-graveyard horizon!
+  // Authentic Mutual Love moonlit sword-graveyard art plate + deep indigo-rose tempest sky!
+  const plate = ultimatePlate('blades');
+  if (!reduced && plate !== undefined && plate.naturalWidth > 0) {
+    const scale = Math.max((width + 48) / plate.naturalWidth, (height + 32) / plate.naturalHeight) * (1.02 + t * 0.04);
+    const pw = plate.naturalWidth * scale;
+    const ph = plate.naturalHeight * scale;
+    c.globalAlpha = fade * 0.78;
+    c.drawImage(plate, camera + (width - pw) * 0.5, (height - ph) * 0.44, pw, ph);
+  }
+
   const sky = c.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, '#0c061ae6');
-  sky.addColorStop(0.5, '#290e38d8');
-  sky.addColorStop(0.84, '#4c1444cc');
-  sky.addColorStop(1, '#14061cf2');
-  c.globalAlpha = fade * (reduced ? 0.56 : 0.92);
+  sky.addColorStop(0, '#0a081cd4');
+  sky.addColorStop(0.5, '#1e103496');
+  sky.addColorStop(0.84, '#3d123ea8');
+  sky.addColorStop(1, '#10061ce6');
+  c.globalAlpha = fade * (reduced ? 0.62 : 0.78);
   c.fillStyle = sky;
   c.fillRect(camera - 24, 0, width + 48, height);
 
   if (!reduced) {
     c.globalCompositeOperation = 'lighter';
-    const horizon = c.createRadialGradient(fx.x + fx.w * 0.5, FLOOR - 46, 24, fx.x + fx.w * 0.5, FLOOR - 46, width * 0.62);
-    horizon.addColorStop(0, '#ff88cc68');
-    horizon.addColorStop(0.45, '#ffd88438');
+    const focusX = fx.waveHead?.x ?? fx.waveContact?.x ?? fx.x + fx.w * 0.5;
+    const horizon = c.createRadialGradient(focusX, FLOOR - 74, 24, focusX, FLOOR - 74, width * 0.58);
+    horizon.addColorStop(0, '#bfe8ff58');
+    horizon.addColorStop(0.42, '#ff7ec642');
     horizon.addColorStop(1, '#00000000');
     c.fillStyle = horizon;
     c.fillRect(camera - 24, 0, width + 48, height);
@@ -141,238 +176,161 @@ export function drawYutaBackdrop(c: Canvas, fx: Effect, camera: number, width: n
 
 export function drawYutaRelease(c: Canvas, fx: Effect, reduced: boolean): void {
   const t = unit(fx.progress);
-  const fade = decay(t, 0.22, 0.78) ** 1.22;
+  const fade = decay(t, 0.22, 0.78) ** 1.18;
   if (fade <= 0.01) return;
 
   if (fx.skillId === 'yuta-ice') {
-    // Copied Sky Manipulation: Thin Ice Breaker (薄冰破) — Phase 1 cracks spread across warped glass space, Phase 2 shatters into shards!
-    const originX = fx.facing === 1 ? fx.x : fx.x + fx.w;
-    const cx = originX + fx.facing * fx.w * 0.54;
-    const cy = fx.y + fx.h * 0.5;
-    const crackGrow = easeOut(unit(t * 2.8));
-    const shatterT = unit((t - 0.28) / 0.72);
-    const shatterExpand = easeOut(shatterT);
+    // I Skill: Iaido Sky-Rending Flash (居合·断空斩) —
+    // Phase 1 (0.00..0.30): Blazing flash-step slash ribbon + suspended criss-crossing black-white-cyan dimensional cut web!
+    // Phase 2 (0.30..1.00): Sheathe detonation — all suspended cuts ignite and shatter into flying blade-crystal shards!
+    const originX = fx.castOrigin?.x ?? (fx.facing === 1 ? fx.x : fx.x + fx.w);
+    const cy = fx.y + fx.h * 0.52;
+    const span = Math.max(240, fx.w);
     const echo = fx.echo === true;
-    const radius = Math.max(96, fx.w * (echo ? 0.58 : 0.48)) * (0.42 + 0.68 * crackGrow);
+    const detonateT = unit((t - 0.3) / 0.7);
+    const detonateExpand = easeOut(detonateT);
+    const slashFade = decay(t, 0.74, 0.26);
 
     c.save();
-    c.translate(cx, cy);
+    c.translate(originX, cy);
     c.scale(fx.facing, 1);
-    c.globalAlpha *= decay(t, 0.62, 0.38);
+    c.globalAlpha *= slashFade;
 
-    // 0. Translucent pinched glass-sky pane visible before it shatters!
-    if (shatterT < 0.45) {
-      const paneAlpha = (1 - shatterT / 0.45) * 0.55;
+    if (echo) {
+      // Focused sheath-shatter detonation flare synced to Hit 2!
+      const b = easeOut(unit(t * 2.2));
+      const ef = decay(t, 0.14, 0.86) ** 1.25;
+      c.globalAlpha *= ef;
+      for (const frac of [0.34, 0.62, 0.88] as const) {
+        const nx = span * frac;
+        drawShockRing3D(c, nx, (frac - 0.6) * 26, 16 + b * 36, 36 + b * 54, -0.22, '#6ceaff', '#ffffff', 3.6 * ef, ef * 0.92);
+        drawCrossStarburst(c, nx, (frac - 0.6) * 26, (reduced ? 66 : 138) * ef, (reduced ? 42 : 86) * ef, 10 * ef, '#ff68c4', '#ffffff', 0.25, ef, reduced);
+      }
+      c.restore();
+      return;
+    }
+
+    // 1. Blazing primary horizontal iaido dash-through katana ribbon!
+    const rush = easeOut(unit(t * 5.8));
+    const ribbonLen = span * rush;
+    const ribbonAlpha = decay(t, 0.18, 0.55);
+    if (ribbonAlpha > 0.02) {
       c.save();
-      c.globalAlpha *= paneAlpha;
-      c.fillStyle = '#9cf4ff44';
-      c.strokeStyle = '#e8fcff';
-      c.lineWidth = 2.4;
+      c.globalAlpha *= ribbonAlpha;
+      // Pitch-black razor silhouette + ice-cyan edge + blinding pure-white blade core!
+      c.fillStyle = '#090b18e8';
       c.beginPath();
-      c.moveTo(-radius * 0.58, -radius * 0.62);
-      c.lineTo(radius * 0.48, -radius * 0.48);
-      c.lineTo(radius * 0.62, radius * 0.52);
-      c.lineTo(-radius * 0.44, radius * 0.64);
+      c.moveTo(-18, -3);
+      c.quadraticCurveTo(ribbonLen * 0.52, -34, ribbonLen + 26, -2);
+      c.quadraticCurveTo(ribbonLen * 0.52, 26, -18, 3);
       c.closePath();
       c.fill();
-      c.stroke();
+
+      if (!reduced) c.globalCompositeOperation = 'lighter';
+      const bladeGrad = c.createLinearGradient(0, 0, ribbonLen + 26, 0);
+      bladeGrad.addColorStop(0, '#ff72cc22');
+      bladeGrad.addColorStop(0.38, '#72eaffd8');
+      bladeGrad.addColorStop(0.82, '#e4fcfffa');
+      bladeGrad.addColorStop(1, '#ffffff');
+      c.fillStyle = bladeGrad;
+      c.beginPath();
+      c.moveTo(-10, -2);
+      c.quadraticCurveTo(ribbonLen * 0.54, -22, ribbonLen + 24, -1);
+      c.quadraticCurveTo(ribbonLen * 0.54, 16, -10, 2);
+      c.closePath();
+      c.fill();
+
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.moveTo(0, -1);
+      c.quadraticCurveTo(ribbonLen * 0.55, -8, ribbonLen + 18, 0);
+      c.quadraticCurveTo(ribbonLen * 0.55, 7, 0, 1);
+      c.closePath();
+      c.fill();
       c.restore();
     }
 
-    // 1. Pitch-black jagged dimensional shatter spiderweb ripped in thin air!
-    c.strokeStyle = '#090b18f0';
-    c.lineWidth = reduced ? 3 : 4.8;
-    const rays = reduced ? 6 : 11;
-    for (let i = 0; i < rays; i++) {
-      const a = (i / rays) * TAU + (echo ? 0.24 : 0) + (seed01(fx.id + i * 17) - 0.5) * 0.22;
-      const len = radius * (0.65 + seed01(fx.id + i * 31) * 0.55);
-      const midX = Math.cos(a) * len * 0.52 + Math.sin(a) * 10;
-      const midY = Math.sin(a) * len * 0.42 - Math.cos(a) * 8;
+    // 2. Suspended criss-crossing razor-tapered dimensional sword-cut web etched in thin air along the dash corridor!
+    const cuts = reduced ? 4 : 7;
+    const vibrate = detonateT <= 0 ? Math.sin(t * 95) * 2.2 : 0;
+    const drawTaperedCut = (cx0: number, cy0: number, dx0: number, dy0: number, halfW: number, color: string): void => {
+      const mag = Math.max(1, Math.hypot(dx0, dy0));
+      const nx = (-dy0 / mag) * halfW;
+      const ny = (dx0 / mag) * halfW;
+      c.fillStyle = color;
       c.beginPath();
-      c.moveTo(0, 0);
-      c.lineTo(midX, midY);
-      c.lineTo(Math.cos(a) * len, Math.sin(a) * len * 0.78);
-      c.stroke();
-    }
+      c.moveTo(cx0 - dx0, cy0 - dy0);
+      c.lineTo(cx0 + nx, cy0 + ny);
+      c.lineTo(cx0 + dx0, cy0 + dy0);
+      c.lineTo(cx0 - nx, cy0 - ny);
+      c.closePath();
+      c.fill();
+    };
+    for (let i = 0; i < cuts; i++) {
+      const s = fx.id * 19 + i * 29.7;
+      const cxNode = span * (0.2 + (i / Math.max(1, cuts - 1)) * 0.72);
+      const cyNode = (seed01(s) - 0.5) * 62 + vibrate;
+      const ang = (i % 2 === 0 ? -0.58 : 0.52) + (seed01(s + 2) - 0.5) * 0.34;
+      const len = (82 + seed01(s + 4) * 66) * (0.72 + 0.42 * detonateExpand);
+      const dx = Math.cos(ang) * len;
+      const dy = Math.sin(ang) * len;
+      const cutFade = detonateT <= 0 ? 0.96 : (1 - detonateT) ** 0.95;
+      const wScale = detonateT > 0 ? 1 - detonateT * 0.45 : 1;
 
-    // 2. Luminous crystalline ice-blue crack highlights!
-    if (!reduced) c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = echo ? '#ffffff' : '#96f2ff';
-    c.lineWidth = 2.2;
-    for (let i = 0; i < rays; i++) {
-      const a = (i / rays) * TAU + (echo ? 0.24 : 0) + (seed01(fx.id + i * 17) - 0.5) * 0.22;
-      const len = radius * (0.6 + seed01(fx.id + i * 31) * 0.5);
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.lineTo(Math.cos(a) * len, Math.sin(a) * len * 0.74);
-      c.stroke();
-    }
-
-    // 3. Flying faceted thin-ice glass shards exploding outward in Phase 2!
-    if (shatterT > 0.01) {
-      c.globalCompositeOperation = 'source-over';
-      const shardCount = reduced ? 6 : 16;
-      for (let i = 0; i < shardCount; i++) {
-        const z = seed01(fx.id * 7 + i * 23.1);
-        const a = (i / shardCount) * TAU + z * 0.4;
-        const dist = radius * (0.18 + shatterExpand * (0.62 + z * 0.58));
-        const sz = (8 + z * 12) * (1 - shatterT * 0.35);
-        const tint = i % 3 === 0 ? '#e6fbffe0' : i % 3 === 1 ? '#6cd8ffc8' : '#b8c8ffd4';
-        drawThinIceShard(c, Math.cos(a) * dist, Math.sin(a) * dist * 0.78, sz, a + shatterT * 4.2 * (i % 2 === 0 ? 1 : -1), tint);
+      c.save();
+      c.globalAlpha *= cutFade;
+      // Needle-pointed pitch-black space tear + glowing ice-cyan/rose blade aura + blinding white razor spine!
+      drawTaperedCut(cxNode, cyNode, dx, dy, 6.2 * wScale, '#060712f2');
+      if (!reduced) c.globalCompositeOperation = 'lighter';
+      drawTaperedCut(cxNode, cyNode, dx * 1.08, dy * 1.08, 3.8 * wScale, i % 3 === 0 ? '#ff6ec8' : '#70eaff');
+      drawTaperedCut(cxNode, cyNode, dx * 0.96, dy * 0.96, 1.7 * wScale, '#ffffff');
+      if (!reduced && i % 2 === 0) {
+        drawCrossStarburst(c, cxNode, cyNode, 26 * cutFade, 16 * cutFade, 3 * cutFade, i % 3 === 0 ? '#ff74cc' : '#7eeeff', '#ffffff', ang, cutFade * 0.85, false);
       }
-      drawCrossStarburst(
-        c,
-        0,
-        0,
-        (reduced ? 72 : 168) * (1 - shatterT * 0.7),
-        (reduced ? 54 : 118) * (1 - shatterT * 0.7),
-        13 * (1 - shatterT * 0.7),
-        '#54d4ff',
-        '#ffffff',
-        0.12,
-        1 - shatterT * 0.7,
-        reduced,
-      );
+      c.restore();
     }
+
+    // 3. Phase 2: Sheathe Detonation — exploding crystal-blade shards, shock rings & ground cut fissures!
+    if (detonateT > 0.01) {
+      const burstFade = (1 - detonateT) ** 1.15;
+      const floorOff = FLOOR - cy;
+
+      // Ground slash trench tearing under the corridor!
+      c.save();
+      c.globalAlpha *= burstFade * 0.9;
+      line(c, span * 0.12, floorOff, span * 0.96, floorOff, '#0a0818e8', 5.4);
+      line(c, span * 0.14, floorOff - 1, span * 0.94, floorOff - 1, '#84eeff', 2);
+      c.restore();
+
+      const shardCount = reduced ? 8 : 20;
+      for (let i = 0; i < shardCount; i++) {
+        const z = seed01(fx.id * 11 + i * 23.1);
+        const nx = span * (0.18 + z * 0.76);
+        const a = (i / shardCount) * TAU + z * 0.5;
+        const dist = (16 + detonateExpand * (52 + z * 68));
+        const sz = (7 + z * 11) * (1 - detonateT * 0.35);
+        const tint = i % 3 === 0 ? '#eefcffeb' : i % 3 === 1 ? '#6ee6ffd0' : '#ff9ad6d6';
+        drawCrystalBladeShard(c, nx + Math.cos(a) * dist, Math.sin(a) * dist * 0.85, sz, a + detonateT * 5 * (i % 2 === 0 ? 1 : -1), tint);
+      }
+
+      if (!reduced) c.globalCompositeOperation = 'lighter';
+      for (const frac of [0.32, 0.64, 0.9] as const) {
+        drawShockRing3D(c, span * frac, 0, 16 + detonateExpand * 38, 42 + detonateExpand * 58, -0.2, frac === 0.64 ? '#ff64c4' : '#6ae8ff', '#ffffff', 4 * burstFade, burstFade * 0.92);
+      }
+      drawCrossStarburst(c, span * 0.66, -4, (reduced ? 94 : 205) * burstFade, (reduced ? 62 : 128) * burstFade, 15 * burstFade, '#6ae8ff', '#ffffff', 0.1, burstFade, reduced);
+    }
+
     c.restore();
     return;
   }
 
   if (fx.skillId === 'yuta-speech') {
-    // Full-screen bilateral Cursed Speech sonic-boom shockwaves + bold 「别动」 calligraphy!
-    const cx = fx.x + fx.w * 0.5 + fx.facing * 14;
-    const cy = fx.y + fx.h * 0.44;
-    const reach = fx.w * 0.54;
-    c.save();
-    c.translate(cx, cy);
-    c.globalAlpha *= fade;
-    if (!reduced) c.globalCompositeOperation = 'lighter';
-    drawCrossStarburst(c, 0, 0, (reduced ? 86 : 188) * fade, (reduced ? 56 : 118) * fade, 14 * fade, '#eb3eb8', '#ffe4f8', 0, fade, reduced);
-    for (const side of [-1, 1] as const) {
-      for (let i = 0; i < (reduced ? 3 : 5); i++) {
-        const pulse = easeOut(unit((t - i * 0.09) * 1.95));
-        if (pulse <= 0.01) continue;
-        const dist = side * (24 + reach * (0.16 + pulse * 0.82));
-        const ry = 26 + pulse * 68 + i * 10;
-        const rx = 12 + pulse * 24;
-        drawShockRing3D(c, dist, 0, rx, ry, 0, i % 2 === 0 ? '#ff4cb8' : '#b268ff', '#ffffff', (5.2 - i * 0.7) * fade, fade * 0.92);
-      }
-    }
-    // Bold glowing Cursed Speech calligraphy 「别动」 floating over the resonance center!
-    c.globalCompositeOperation = 'source-over';
-    const scalePop = 0.85 + easeOut(unit(t * 4)) * 0.35;
-    c.scale(scalePop, scalePop);
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = '900 38px "Songti SC","Noto Serif CJK SC",serif';
-    c.lineWidth = 6;
-    c.strokeStyle = '#18051ef0';
-    c.strokeText('别动', 0, -28);
-    c.fillStyle = '#ffe8fa';
-    c.fillText('别动', 0, -28);
-    c.restore();
+    drawYutaSwordRain(c, fx, reduced);
     return;
   }
 
-  // Ultimate: Pure Love Beam · Authentic Mutual Love (纯爱炮 · 真赝相爱 + 邪去侮之梯)!
-  const originX = fx.facing === 1 ? fx.x : fx.x + fx.w;
-  const cy = fx.y + fx.h * 0.5;
-  const surge = easeOut(unit(t * 5.2));
-  const length = Math.max(220, fx.w * (0.3 + 0.76 * surge));
-  const beamR = (reduced ? 44 : 60) * (0.45 + 0.65 * surge) * (0.4 + 0.6 * fade);
-
-  c.save();
-
-  // 1. Embedded glowing Authentic Mutual Love katanas erupting along the beam floor!
-  const bladeCount = reduced ? 5 : 12;
-  for (let i = 0; i < bladeCount; i++) {
-    const z = seed01(fx.id + i * 13.7);
-    const rise = easeOut(unit((t - z * 0.12) * 8));
-    const h = (36 + z * 60) * rise;
-    const bx = originX + fx.facing * ((i + 0.5) / bladeCount) * length;
-    const by = FLOOR - z * 10;
-    c.save();
-    c.translate(bx, by);
-    c.rotate((z - 0.5) * 0.5);
-    c.globalAlpha = fade * 0.92;
-    line(c, 0, 2, 0, -h, '#0c061a', 6.8);
-    line(c, 0, 0, 0, -h * 0.78, i % 2 === 0 ? '#ffb0dc' : '#b6eeff', 2.6);
-    line(c, 0, 0, 0, -h * 0.72, '#ffffff', 1.2);
-    line(c, -7, -h * 0.78, 7, -h * 0.78, '#ffe6a8', 3);
-    c.restore();
-  }
-
-  // 2. Full Manifestation Roaring Rika looming behind the Pure Love launch point!
-  drawRikaUltimateStand(c, originX - fx.facing * 24, FLOOR - 6, fx.facing, fade * 0.95, 1.32);
-
-  c.translate(originX, cy);
-  c.scale(fx.facing, 1);
-
-  // 3. Incandescent 3D Pure Love Sphere + Colossal Pure Love Plasma Beam (纯爱炮)!
-  drawGlowingSphere3D(c, { x: 22, y: 0, radius: beamR * 0.98, phase: t * 14, palette: PURE_LOVE_PALETTE, reduced, intensity: 1.25 });
-
-  c.globalAlpha = fade * 0.94;
-  c.fillStyle = '#180522e8';
-  c.fillRect(16, -beamR * 1.28, length, beamR * 2.56);
-
-  if (!reduced) c.globalCompositeOperation = 'lighter';
-  const beamGrad = c.createLinearGradient(0, -beamR * 1.15, 0, beamR * 1.15);
-  beamGrad.addColorStop(0, '#ff48a400');
-  beamGrad.addColorStop(0.18, '#d438ffdd');
-  beamGrad.addColorStop(0.4, '#ff7ec6f2');
-  beamGrad.addColorStop(0.5, '#ffffff');
-  beamGrad.addColorStop(0.6, '#ff7ec6f2');
-  beamGrad.addColorStop(0.82, '#d438ffdd');
-  beamGrad.addColorStop(1, '#ff48a400');
-  c.fillStyle = beamGrad;
-  c.fillRect(18, -beamR * 1.15, length + 32, beamR * 2.3);
-
-  // Double-helix rose-white & violet love-curse energy ribbons twisting down the cannon!
-  c.lineWidth = reduced ? 3 : 4.8;
-  for (let helix = 0; helix < 2; helix++) {
-    c.strokeStyle = helix === 0 ? '#ffe0f4' : '#d66aff';
-    c.beginPath();
-    for (let s = 0; s <= 18; s++) {
-      const u = s / 18;
-      const hx = 20 + u * length;
-      const hy = Math.sin(u * 13 - t * 24 + helix * Math.PI) * beamR * 0.9;
-      if (s === 0) c.moveTo(hx, hy);
-      else c.lineTo(hx, hy);
-    }
-    c.stroke();
-  }
-
-  // Supersonic shock rings along the Pure Love cannon.
-  const rings = reduced ? 3 : 6;
-  for (let i = 0; i < rings; i++) {
-    const f = (i + 0.18 + (reduced ? 0 : (t * 2.5) % 0.2)) / rings;
-    if (f > 1) continue;
-    drawShockRing3D(c, 20 + f * length, 0, beamR * (0.28 + f * 0.3), beamR * (1.08 + f * 0.95), 0, '#ff5cb4', '#ffffff', 4 * fade, fade * 0.88);
-  }
-
-  // 4. Descending Angel's Jacob's Ladder (邪去侮之梯) radiant golden-white sky pillar near blast impact!
-  if (t > 0.28) {
-    const ladT = unit((t - 0.28) / 0.72);
-    const ladAlpha = easeOut(unit(ladT * 4)) * decay(ladT, 0.45, 0.55);
-    const ladX = length * 0.68;
-    const ladW = (reduced ? 72 : 112) * (0.65 + 0.35 * ladAlpha);
-    c.save();
-    c.globalAlpha = ladAlpha * (reduced ? 0.55 : 0.92);
-    const colGrad = c.createLinearGradient(ladX - ladW, 0, ladX + ladW, 0);
-    colGrad.addColorStop(0, '#ffe48a00');
-    colGrad.addColorStop(0.28, '#ffd478aa');
-    colGrad.addColorStop(0.5, '#ffffff');
-    colGrad.addColorStop(0.72, '#ffd478aa');
-    colGrad.addColorStop(1, '#ffe48a00');
-    c.fillStyle = colGrad;
-    c.fillRect(ladX - ladW, -FLOOR, ladW * 2, FLOOR + 120);
-    drawShockRing3D(c, ladX, -140, ladW * 1.1, 22, 0, '#ffe082', '#ffffff', 3.4, ladAlpha * 0.9);
-    drawShockRing3D(c, ladX, FLOOR - cy - 6, ladW * 1.35, 24, 0, '#ffd478', '#ffffff', 4, ladAlpha * 0.92);
-    c.restore();
-  }
-
-  drawCrossStarburst(c, length + 16, 0, (reduced ? 105 : 210) * fade, (reduced ? 78 : 155) * fade, 16 * fade, '#ff4ea6', '#ffffff', t * 3, fade, reduced);
-  c.restore();
+  // Ultimate P Skill: Authentic Mutual Love · Wild Anime Sword-Tempest (真赝相爱 · 狂风剑岚)!
+  drawYutaSwordTempest(c, fx, reduced);
 }
 
 export function drawYutaSummonStrike(c: Canvas, fx: Effect, x: number, y: number, t: number, reduced: boolean): void {

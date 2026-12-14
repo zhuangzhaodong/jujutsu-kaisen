@@ -1,5 +1,6 @@
 import { purpleOrbScale } from './hollow-purple-crackle';
 import { CURSES, HEROES, STAGES } from './data';
+import { RAINBOW_DRAGON_LAUNCH_FRAC, RAINBOW_DRAGON_LIFE } from './geto-summons-art';
 import {
   BOSS_SECOND_PHASE_DELAY,
   BOSS_SECOND_PHASE_HP,
@@ -142,7 +143,36 @@ type EnemyBolt = {
   attack: number;
 };
 type Visual = Effect & { age: number; life: number; contact?: { age: number; duration: number } };
-type FollowThrough = { frame: number; area: Box; skill: Skill; amount: number; push: number; stun: number; facing: Facing };
+type FollowThrough = { frame: number; area: Box; skill: Skill; amount: number; push: number; stun: number; facing: Facing; power?: 'medium' | 'heavy'; knockdown?: true };
+type DragonWave = {
+  visual: Visual;
+  originX: number;
+  facing: Facing;
+  span: number;
+  damage: number;
+  launched: boolean;
+  prevX: number;
+  roarHitIds: Set<number>;
+  hitIds: Set<number>;
+};
+type SwordRain = {
+  visual: Visual;
+  area: Box;
+  facing: Facing;
+  damage: number;
+  color: string;
+  stage: number;
+};
+type YutaTempest = {
+  visual: Visual;
+  originX: number;
+  endX: number;
+  facing: Facing;
+  damage: number;
+  color: string;
+  shredHits: Map<number, number>;
+  detonated: boolean;
+};
 type Field = {
   x: number;
   y: number;
@@ -333,6 +363,9 @@ export class Battle {
   private redWave: RedWave | undefined;
   private purpleWave: PurpleWave | undefined;
   private unlimitedPurple: UnlimitedPurple | undefined;
+  private dragonWave: DragonWave | undefined;
+  private swordRain: SwordRain | undefined;
+  private yutaTempest: YutaTempest | undefined;
 
   constructor(
     config: RunConfig,
@@ -1034,8 +1067,30 @@ export class Battle {
           this.purpleWave = { visual, endX, damage, plowHits: new Map() };
           return;
         }
+        if (skill.id === 'geto-dragon') {
+          const beamBox = front(x, y, facing, skill.range, 175);
+          const roarBox = front(x, y, facing, 175, 145);
+          const roarHitIds = new Set<number>();
+          for (const target of this.units) {
+            if (target.hp <= 0 || !intersects(roarBox, enemyBox(target))) continue;
+            roarHitIds.add(target.id);
+            this.hitEnemy(target, Math.round(damage * 0.2), skill.color, facing * 24, 24, { ...hit, power: 'medium', penetrate: true });
+          }
+          const visual = this.effect({ ...info, ...beamBox, kind: 'beam', castOrigin: { x, y } }, RAINBOW_DRAGON_LIFE);
+          this.dragonWave = { visual, originX: x, facing, span: skill.range, damage, launched: false, prevX: x + facing * 74, roarHitIds, hitIds: new Set() };
+          return;
+        }
+        if (skill.id === 'yuta-domain') {
+          player.invulnerable = Math.max(player.invulnerable, 56);
+          const endX = clamp(x + facing * skill.range, LEFT, GATE);
+          const waveHead = { x: clamp(x + facing * 42, LEFT, GATE), y: FLOOR - 95 };
+          const area = front(x, y, facing, Math.max(220, Math.abs(endX - x)), 220);
+          const visual = this.effect({ ...info, ...area, kind: 'beam', castOrigin: { x, y }, waveHead }, 124);
+          this.yutaTempest = { visual, originX: x, endX, facing, damage, color: skill.color, shredHits: new Map(), detonated: false };
+          return;
+        }
         const beamBox = front(x, y, facing, skill.range, 152);
-        const isUltBeam = skill.id === 'geto-uzumaki' || skill.id === 'yuta-domain';
+        const isUltBeam = skill.id === 'geto-uzumaki';
         for (const target of this.units) {
           if (target.hp <= 0 || !intersects(beamBox, enemyBox(target))) continue;
           this.hitEnemy(target, damage, skill.color, facing * (isUltBeam ? 74 : 60), isUltBeam ? 36 : 26, {
@@ -1044,15 +1099,9 @@ export class Battle {
             ...(isUltBeam ? { ultimate: true as const } : {}),
             penetrate: true,
           });
-          if (target.hp > 0) {
-            if (isUltBeam) this.knockDown(target, facing, 68, 9.6);
-            else if (skill.id === 'geto-dragon') this.knockDown(target, facing, 56, 8.6);
-          }
+          if (target.hp > 0 && isUltBeam) this.knockDown(target, facing, 68, 9.6);
         }
-        this.effect(
-          { ...info, ...beamBox, kind: 'beam', ...(skill.id === 'geto-dragon' ? { castOrigin: { x, y } } : {}) },
-          skill.id === 'yuta-domain' ? 72 : skill.id === 'geto-uzumaki' ? 68 : skill.id === 'geto-dragon' ? 96 : 36,
-        );
+        this.effect({ ...info, ...beamBox, kind: 'beam' }, skill.id === 'geto-uzumaki' ? 68 : 36);
         return;
       }
       case 'summon': {
@@ -1092,12 +1141,55 @@ export class Battle {
         return;
       case 'burst':
       case 'dash':
+        if (skill.id === 'yuta-ice') {
+          // I Skill: Iaido Sky-Rending Flash (居合·断空斩) — blistering flash-step slash + delayed sheath detonation!
+          this.dashFrames = 9;
+          this.dashSpeed = facing * 28;
+          player.invulnerable = Math.max(player.invulnerable, 14);
+          const corridor = front(x, y, facing, skill.range, 128);
+          const firstHit = Math.round(skill.damage * 0.42);
+          this.hitArea(corridor, firstHit, skill.color, facing * 12, 26, {
+            power: 'medium',
+            source: 'skill',
+            direction: facing,
+            skillId: skill.id,
+            penetrate: true,
+          });
+          this.followThroughs.push({
+            frame: this.state.frame + 16,
+            area: corridor,
+            skill,
+            amount: skill.damage - firstHit,
+            push: facing * 64,
+            stun: 32,
+            facing,
+            power: 'heavy',
+            knockdown: true,
+          });
+          this.effect({ ...info, ...corridor, kind: 'burst', castOrigin: { x, y } }, 54);
+          return;
+        }
+        if (skill.id === 'geto-playful-cloud') {
+          // U Skill: Playful Cloud (特级咒具·游云) — crisp 3-beat martial combo ending in a ground-shattering slam!
+          this.dashFrames = 8;
+          this.dashSpeed = (facing * Math.min(130, skill.range * 0.44)) / this.dashFrames;
+          const b1 = Math.round(skill.damage * 0.28);
+          const b2 = Math.round(skill.damage * 0.32);
+          const b3 = skill.damage - b1 - b2;
+          this.hitArea(hitBox, b1, skill.color, facing * 18, 18, { power: 'medium', source: 'skill', direction: facing, skillId: skill.id });
+          this.followThroughs.push(
+            { frame: this.state.frame + 14, area: hitBox, skill, amount: b2, push: facing * 28, stun: 22, facing, power: 'medium' },
+            { frame: this.state.frame + 28, area: hitBox, skill, amount: b3, push: facing * 64, stun: 34, facing, power: 'heavy', knockdown: true },
+          );
+          this.effect({ ...info, ...hitBox, kind: 'burst' }, 58);
+          return;
+        }
         if (skill.kind === 'dash') {
           this.dashFrames = 8;
           this.dashSpeed = (facing * Math.min(125, skill.range * 0.42)) / this.dashFrames;
         }
         this.beginFollowThrough(hitBox, skill, facing, facing * 40, 34);
-        this.effect({ ...info, ...hitBox, kind: 'burst' }, skill.id === 'geto-playful-cloud' ? 56 : skill.id === 'yuta-ice' ? 48 : 27);
+        this.effect({ ...info, ...hitBox, kind: 'burst' }, 27);
         return;
       case 'sweep': {
         const area = around(x, y - 112, skill.range, 122);
@@ -1127,9 +1219,15 @@ export class Battle {
             slashIndex: 0,
             slashes: [],
           });
+        } else if (skill.id === 'yuta-speech') {
+          // O Skill: Cursed Speech · Ten-Thousand Blade Judgement (咒言·万剑裁决) — freeze + 3 sword volleys + giant katana finale!
+          const rainArea = around(x + facing * 70, y - 160, skill.range * 0.52, 185);
+          this.hitArea(rainArea, Math.round(damage * 0.2), skill.color, 0, 92, { ...hit, power: 'medium', penetrate: true });
+          const visual = this.effect({ ...info, ...rainArea, kind: 'speech' }, 104);
+          this.swordRain = { visual, area: rainArea, facing, damage, color: skill.color, stage: 0 };
         } else {
           this.hitArea(centered, damage, skill.color, 0, 104, hit);
-          this.effect({ ...info, ...centered, kind: 'speech' }, skill.id === 'yuta-speech' ? 54 : 36);
+          this.effect({ ...info, ...centered, kind: 'speech' }, 36);
         }
         return;
       case 'heal': {
@@ -1269,6 +1367,151 @@ export class Battle {
     this.tickWindWave();
     this.tickFlameWave();
     this.tickUnlimitedPurple();
+    this.tickDragonWave();
+    this.tickSwordRain();
+    this.tickYutaTempest();
+  }
+
+  private tickDragonWave(): void {
+    const wave = this.dragonWave;
+    if (wave === undefined) return;
+    const { visual, originX, facing, span, damage, roarHitIds, hitIds } = wave;
+    const t = visual.age / Math.max(1, visual.life);
+    if (t >= RAINBOW_DRAGON_LAUNCH_FRAC) {
+      if (!wave.launched) {
+        wave.launched = true;
+        this.cues.push({ kind: 'technique', cue: 'purple-impact' });
+      }
+      const flyProgress = clamp((t - RAINBOW_DRAGON_LAUNCH_FRAC) / (1 - RAINBOW_DRAGON_LAUNCH_FRAC), 0, 1);
+      const glide = flyProgress < 0.18 ? ((flyProgress / 0.18) ** 1.65) * 0.16 : 0.16 + ((flyProgress - 0.18) / 0.82) * 0.84;
+      const hoverX = originX + facing * 74;
+      const totalTravel = Math.max(580, span + 140);
+      const dragonX = hoverX + facing * (glide * totalTravel);
+      const track = {
+        x: Math.min(wave.prevX, dragonX) - 72,
+        y: FLOOR - 210,
+        w: Math.abs(dragonX - wave.prevX) + 164,
+        h: 222,
+      };
+      for (const target of this.units) {
+        if (target.hp <= 0 || hitIds.has(target.id) || !intersects(track, enemyBox(target))) continue;
+        hitIds.add(target.id);
+        const amount = roarHitIds.has(target.id) ? Math.round(damage * 0.85) : damage;
+        this.hitEnemy(target, amount, visual.color, facing * 62, 28, {
+          source: 'skill',
+          power: 'heavy',
+          direction: facing,
+          skillId: 'geto-dragon',
+          penetrate: true,
+        });
+        if (target.hp > 0) this.knockDown(target, facing, 62, 9.2);
+      }
+      wave.prevX = dragonX;
+    }
+    if (visual.age >= visual.life) this.dragonWave = undefined;
+  }
+
+  private tickSwordRain(): void {
+    const rain = this.swordRain;
+    if (rain === undefined) return;
+    const { visual, area, facing, damage, color } = rain;
+    const age = visual.age;
+    const volleyFrames = [24, 38, 52] as const;
+    for (let i = 0; i < volleyFrames.length; i++) {
+      if (rain.stage === i && age >= (volleyFrames[i] ?? 999)) {
+        rain.stage = i + 1;
+        this.cues.push({ kind: 'technique', cue: 'domain-slash' });
+        this.hitArea(area, Math.round(damage * 0.18), color, 0, 28, {
+          source: 'skill',
+          power: 'medium',
+          direction: facing,
+          skillId: 'yuta-speech',
+          penetrate: true,
+        });
+      }
+    }
+    if (rain.stage === 3 && age >= 68) {
+      rain.stage = 4;
+      this.cues.push({ kind: 'technique', cue: 'domain-finisher' });
+      for (const target of this.units) {
+        if (target.hp <= 0 || !intersects(area, enemyBox(target))) continue;
+        this.hitEnemy(target, Math.round(damage * 0.34), '#ffffff', facing * 62, 34, {
+          source: 'skill',
+          power: 'heavy',
+          direction: facing,
+          skillId: 'yuta-speech',
+          penetrate: true,
+        });
+        if (target.hp > 0) this.knockDown(target, facing, 60, 9.2);
+      }
+    }
+    if (visual.age >= visual.life) this.swordRain = undefined;
+  }
+
+  private tickYutaTempest(): void {
+    const storm = this.yutaTempest;
+    if (storm === undefined) return;
+    const { visual, originX, endX, facing, damage, color, shredHits } = storm;
+    const head = visual.waveHead;
+    if (head !== undefined && !storm.detonated) {
+      const nextX = toward(head.x, endX, 15.5);
+      const stormBack = nextX - facing * 340;
+      const track = {
+        x: Math.min(stormBack, nextX) - 36,
+        y: FLOOR - 260,
+        w: Math.abs(nextX - stormBack) + 92,
+        h: 272,
+      };
+      if (visual.age % 15 === 6) this.cues.push({ kind: 'technique', cue: 'domain-slash' });
+      for (const target of this.units) {
+        if (target.hp <= 0 || !intersects(track, enemyBox(target))) continue;
+        const pushStep = this.isBoss(target) ? 7.5 : 13.5;
+        target.x = clamp(target.x + facing * pushStep, LEFT, ENEMY_RIGHT);
+        target.stun = Math.max(target.stun, 18);
+        const nextTick = shredHits.get(target.id);
+        if (nextTick === undefined || visual.age >= nextTick) {
+          const first = nextTick === undefined;
+          shredHits.set(target.id, visual.age + 11);
+          this.hitEnemy(target, Math.round(damage * (first ? 0.16 : 0.12)), color, 0, 18, {
+            source: 'skill',
+            power: 'medium',
+            direction: facing,
+            skillId: 'yuta-domain',
+            penetrate: true,
+            ...(first ? {} : { periodic: true }),
+          });
+        }
+      }
+      head.x = nextX;
+      if (visual.age >= 52 || nextX === endX) {
+        storm.detonated = true;
+        const burstX = head.x;
+        this.beginWaveContact(visual, burstX, FLOOR - 96, 46);
+        delete visual.waveHead;
+        this.cues.push({ kind: 'technique', cue: 'domain-finisher' });
+        this.cues.push({ kind: 'technique', cue: 'purple-burst' });
+        const fullCorridor = {
+          x: Math.min(originX, burstX) - 120,
+          y: FLOOR - 280,
+          w: Math.abs(burstX - originX) + 320,
+          h: 295,
+        };
+        for (const target of this.units) {
+          if (target.hp <= 0 || !intersects(fullCorridor, enemyBox(target))) continue;
+          this.hitEnemy(target, Math.round(damage * 0.52), '#ffffff', facing * 76, 36, {
+            source: 'skill',
+            power: 'heavy',
+            ultimate: true,
+            unblockable: true,
+            direction: facing,
+            skillId: 'yuta-domain',
+            penetrate: true,
+          });
+          if (target.hp > 0) this.knockDown(target, facing, 80, 11.2);
+        }
+      }
+    }
+    if (visual.age >= visual.life) this.yutaTempest = undefined;
   }
 
   private beginWaveContact(visual: Visual, x: number, y: number, duration: number): void {
@@ -1481,12 +1724,36 @@ export class Battle {
 
   private tickFollowThroughs(): void {
     if (this.followThroughs.length === 0) return;
-    this.followThroughs = this.followThroughs.filter(({ frame, area, skill, amount, push, stun, facing }) => {
+    this.followThroughs = this.followThroughs.filter(({ frame, area, skill, amount, push, stun, facing, power: customPower, knockdown }) => {
       if (this.state.frame < frame) return true;
-      const power = skill.id === 'geto-playful-cloud' || skill.id === 'yuta-ice' ? 'heavy' : 'medium';
+      const power = customPower ?? (skill.id === 'geto-playful-cloud' || skill.id === 'yuta-ice' ? 'heavy' : 'medium');
       const kb = Math.sign(push) * Math.max(Math.abs(push), power === 'heavy' ? 58 : 34);
-      this.hitArea(area, amount, skill.color, kb, stun, { power, source: 'skill', direction: facing, skillId: skill.id });
-      this.effect({ ...area, kind: 'burst', echo: true, color: skill.color, facing, skillId: skill.id, progress: 0 }, 16);
+      if (skill.id === 'yuta-ice') this.cues.push({ kind: 'technique', cue: 'domain-finisher' });
+      else if (skill.id === 'geto-playful-cloud') this.cues.push({ kind: 'technique', cue: 'domain-slash' });
+      for (const target of this.units) {
+        if (target.hp <= 0 || !intersects(area, enemyBox(target))) continue;
+        this.hitEnemy(target, amount, skill.color, kb, stun, {
+          power,
+          source: 'skill',
+          direction: facing,
+          skillId: skill.id,
+          ...(knockdown === true ? { penetrate: true } : {}),
+        });
+        if (knockdown === true && target.hp > 0) this.knockDown(target, facing, 58, 8.6);
+      }
+      this.effect(
+        {
+          ...area,
+          kind: 'burst',
+          echo: true,
+          color: skill.color,
+          facing,
+          skillId: skill.id,
+          ...(skill.id === 'yuta-ice' ? { castOrigin: { x: facing === 1 ? area.x : area.x + area.w, y: area.y + area.h * 0.5 } } : {}),
+          progress: 0,
+        },
+        16,
+      );
       return false;
     });
   }
@@ -2390,6 +2657,9 @@ export class Battle {
     this.redWave = undefined;
     this.purpleWave = undefined;
     this.unlimitedPurple = undefined;
+    this.dragonWave = undefined;
+    this.swordRain = undefined;
+    this.yutaTempest = undefined;
     this.mobWave = 0;
     this.pendingGate = 0;
     this.spawnIn = 36;

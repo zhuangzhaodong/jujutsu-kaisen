@@ -1,30 +1,104 @@
 import { drawNightParadeSpirits, drawRainbowDragon } from './geto-summons-art';
 import { drawCrossStarburst, drawShockRing3D } from './limitless-sakuga';
-import { coil, crescent, decay, disc, easeOut, line, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
+import { coil, crescent, decay, disc, easeOut, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 import type { Effect, Player } from './types';
 
 const FLOOR = 448;
 
-function drawPlayfulCloudSegment(c: Canvas, x1: number, y1: number, x2: number, y2: number, thick: number): void {
+function drawPlayfulCloudWhipArc(
+  c: Canvas,
+  radius: number,
+  from: number,
+  to: number,
+  thickness: number,
+  fade: number,
+  reduced: boolean,
+): void {
+  const steps = 22;
+  const span = to - from;
+  if (Math.abs(span) < 0.06 || fade <= 0.02) return;
+
+  const fillTaperedArc = (rBias: number, halfWidth: number, color: string): void => {
+    c.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const a = from + u * span;
+      // Needle-sharp pointed taper at both ends (zero blunt round caps!).
+      const taper = Math.sin(u * Math.PI) ** 0.78;
+      const rOuter = radius + rBias + halfWidth * taper;
+      const px = Math.cos(a) * rOuter;
+      const py = Math.sin(a) * rOuter * 0.76;
+      if (i === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+    for (let i = steps; i >= 0; i--) {
+      const u = i / steps;
+      const a = from + u * span;
+      const taper = Math.sin(u * Math.PI) ** 1.15;
+      const rInner = Math.max(8, radius + rBias - halfWidth * 0.62 * taper);
+      c.lineTo(Math.cos(a) * rInner, Math.sin(a) * rInner * 0.76);
+    }
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+  };
+
   c.save();
-  c.lineCap = 'round';
-  // Deep ink rim
-  line(c, x1, y1, x2, y2, '#16060e', thick + 4.6);
-  // Iconic crimson lacquered Playful Cloud rod
-  line(c, x1, y1, x2, y2, '#d82236', thick);
-  // Gloss highlight along rod
-  line(c, x1, y1 - 1, x2, y2 - 1, '#ff9aa0', Math.max(1.2, thick * 0.32));
-  // Antique gold end-caps / chain rings
-  disc(c, x1, y1, thick * 0.68, thick * 0.68, '#16060e');
-  disc(c, x1, y1, thick * 0.48, thick * 0.48, '#f6c86e');
-  disc(c, x2, y2, thick * 0.68, thick * 0.68, '#16060e');
-  disc(c, x2, y2, thick * 0.48, thick * 0.48, '#f6c86e');
+  // 1. Pitch-black high-contrast anime sumi brush silhouette.
+  fillTaperedArc(0, thickness * 1.05, '#0e040ef0');
+  // 2. Iconic lacquered crimson Playful Cloud core sweep.
+  fillTaperedArc(thickness * 0.12, thickness * 0.68, '#df1c36');
+  // 3. Blazing antique-gold cutting sheen & pure white-gold hot leading edge!
+  fillTaperedArc(thickness * 0.34, thickness * 0.28, '#ffd97e');
+  fillTaperedArc(thickness * 0.44, thickness * 0.12, '#fff8e2');
+
+  if (!reduced) {
+    // 4. Razor kinetic sparks tearing off the whip's leading edge (sharp shards, zero dots!).
+    for (let i = 0; i < 5; i++) {
+      const u = 0.25 + (i / 5) * 0.65;
+      const a = from + u * span;
+      const r = radius + thickness * 0.42;
+      const lx = Math.cos(a) * r;
+      const ly = Math.sin(a) * r * 0.76;
+      const tx = -Math.sin(a) * Math.sign(span);
+      const ty = Math.cos(a) * Math.sign(span) * 0.76;
+      shard(c, lx, ly, tx * (28 + (i % 2) * 16), ty * (22 + (i % 2) * 12), 0.14, i % 2 === 0 ? '#ffe49e' : '#d278ff');
+    }
+  }
   c.restore();
 }
 
-function drawPlayfulCloudChain(c: Canvas, x1: number, y1: number, x2: number, y2: number): void {
-  line(c, x1, y1, x2, y2, '#14050c', 5.2);
-  line(c, x1, y1, x2, y2, '#f6c86e', 2.4);
+function drawPlayfulCloudGroundCrack(c: Canvas, startX: number, span: number, floorOff: number, fade: number, seed: number, reduced: boolean): void {
+  if (fade <= 0.02) return;
+  c.save();
+  c.globalAlpha *= fade;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  const segs = reduced ? 4 : 8;
+  for (let i = 0; i < segs; i++) {
+    const s = seed + i * 29.3;
+    const gx = startX + (i / segs) * span;
+    const gw = 18 + seed01(s) * 24;
+    const dip = 4 + seed01(s + 2) * 9;
+    c.strokeStyle = '#0e0412f0';
+    c.lineWidth = 3.4;
+    c.beginPath();
+    c.moveTo(gx - 5, floorOff + 1);
+    c.lineTo(gx + gw * 0.38, floorOff - dip);
+    c.lineTo(gx + gw * 0.72, floorOff + dip * 0.65);
+    c.lineTo(gx + gw, floorOff);
+    c.stroke();
+    c.strokeStyle = i % 2 === 0 ? '#ff4658c8' : '#ffd278b8';
+    c.lineWidth = 1.3;
+    c.stroke();
+    if (!reduced && i % 2 === 0) {
+      const loft = 10 + seed01(s + 5) * 34 * (1 - fade * 0.25);
+      const sz = 4 + seed01(s + 7) * 5;
+      c.fillStyle = '#14081a';
+      c.fillRect(gx + gw * 0.3, floorOff - loft, sz, sz * 0.75);
+    }
+  }
+  c.restore();
 }
 
 function drawUzumakiSpiralCore(c: Canvas, cx: number, cy: number, radius: number, spin: number, alpha: number, reduced: boolean): void {
@@ -77,26 +151,23 @@ export function drawGetoWindup(c: Canvas, player: Player, x: number, y: number, 
   c.save();
 
   if (id === 'geto-playful-cloud') {
-    // Special Grade Cursed Tool: Playful Cloud (游云) 3-section crimson staff whipping into stance!
-    const spin = amount * 5.2;
+    // Special Grade Cursed Tool: Playful Cloud (游云) coiled crimson-gold windup flare!
+    const coilR = 24 + build * 26;
     c.save();
     c.translate(x, y);
     c.scale(player.facing, 1);
-    const ax = Math.cos(spin) * 28;
-    const ay = Math.sin(spin) * 18;
-    drawPlayfulCloudSegment(c, -26, 12, 4, -4, 6.4);
-    drawPlayfulCloudChain(c, 4, -4, 10, -8);
-    drawPlayfulCloudSegment(c, 10, -8, 30 + ax * 0.42, -16 + ay * 0.42, 6.4);
+    drawPlayfulCloudWhipArc(c, coilR, -2.1 + amount * 3.4, -0.3 + amount * 3.4, 9 + build * 6, build * 0.9, reduced);
     c.restore();
+    drawShockRing3D(c, x + player.facing * 14, y - 4, 14 + build * 28, 28 + build * 18, -0.25, '#e8243c', '#ffe294', 2.6, build * 0.9);
     drawCrossStarburst(
       c,
       x + player.facing * 18,
       y - 6,
-      (reduced ? 54 : 112) * star,
-      (reduced ? 34 : 68) * star,
-      7 * star,
-      '#ff4858',
-      '#ffe49e',
+      (reduced ? 58 : 124) * star,
+      (reduced ? 36 : 74) * star,
+      8 * star,
+      '#ff384e',
+      '#ffe8a2',
       -0.15,
       star,
       reduced,
@@ -156,64 +227,126 @@ export function drawGetoRelease(c: Canvas, fx: Effect, reduced: boolean): void {
   if (fade <= 0.01) return;
 
   if (fx.skillId === 'geto-playful-cloud') {
-    // Special Grade Cursed Tool: Playful Cloud (游云) — crisp 3-beat crimson-gold martial shock-lash anchored cleanly to Geto's lunge!
+    // Special Grade Cursed Tool: Playful Cloud (游云) — ferocious 3-beat anime martial whip-combo & ground-shattering slam!
     const originX = fx.facing === 1 ? fx.x : fx.x + fx.w;
     const cy = fx.y + fx.h * 0.5;
-    const span = Math.max(138, fx.w * 0.94);
-    const echo = fx.echo === true;
+    const span = Math.max(150, fx.w * 0.96);
+    const floorOff = FLOOR - cy;
+
+    // Echo beats: crisp focused impact bursts synced to follow-through combo strikes (never overlapping stiff rods!).
+    if (fx.echo === true) {
+      const blast = easeOut(unit(t * 2.4));
+      const eFade = decay(t, 0.16, 0.84) ** 1.25;
+      const ix = span * 0.72;
+      c.save();
+      c.translate(originX, cy);
+      c.scale(fx.facing, 1);
+      c.globalAlpha *= eFade;
+      shard(c, ix - 44 * blast, 24 * blast, 118 * blast, -54 * blast, 0.28, '#12040ef2');
+      shard(c, ix - 38 * blast, 20 * blast, 108 * blast, -48 * blast, 0.16, '#e6223c');
+      shard(c, ix - 30 * blast, 16 * blast, 92 * blast, -40 * blast, 0.09, '#ffe296');
+      shard(c, ix - 32 * blast, -26 * blast, 96 * blast, 52 * blast, 0.15, '#c464ff');
+      drawShockRing3D(c, ix, 0, 18 + blast * 34, 42 + blast * 44, -0.18, '#ff3248', '#ffe49e', 4.2 * eFade, eFade * 0.94);
+      if (!reduced) c.globalCompositeOperation = 'lighter';
+      drawCrossStarburst(c, ix, -4, (reduced ? 72 : 148) * eFade, (reduced ? 48 : 96) * eFade, 11 * eFade, '#ff344a', '#ffe8a8', 0.24, eFade, reduced);
+      c.restore();
+      return;
+    }
+
     const beat = Math.min(2, Math.floor(t * 3));
     const beatT = (t * 3) % 1;
-    const swing = easeOut(unit(beatT * 1.5));
-    const beatFade = Math.sin(beatT * Math.PI) ** 0.5;
+    const sweep = easeOut(unit(beatT * 1.9));
+    const beatFade = Math.sin(unit(beatT) * Math.PI) ** 0.42;
 
     c.save();
     c.translate(originX, cy);
     c.scale(fx.facing, 1);
-    c.globalAlpha *= decay(t, 0.72, 0.28);
+    c.globalAlpha *= decay(t, 0.78, 0.22);
 
-    // Bold anime crimson-gold-obsidian kinetic crescent sweep matching Geto's martial palm/staff thrust!
-    const arcAng = beat === 0 ? -0.34 : beat === 1 ? 0.3 : -0.06;
-    c.save();
-    c.translate(span * (0.42 + beat * 0.12), beat === 1 ? -10 : 4);
-    c.rotate(arcAng + (echo ? 0.14 : 0));
-    c.globalAlpha *= Math.max(0.28, beatFade);
-    crescent(c, span * 0.98, beat === 2 ? 46 : 36, '#14050e', 0.86);
-    crescent(c, span * 0.92, beat === 2 ? 36 : 28, '#e8283e', 0.54);
-    crescent(c, span * 0.84, beat === 2 ? 24 : 18, '#ffd478', 0.26);
-    c.restore();
+    if (beat === 0) {
+      // Beat 1: Ascending Crimson-Gold Whip Hook Lash!
+      const rad = span * 0.56;
+      c.save();
+      c.translate(span * 0.28, 6);
+      c.rotate(-0.26);
+      drawPlayfulCloudWhipArc(c, rad, 0.95 - sweep * 2.35, 0.95, 22, beatFade, reduced);
+      c.restore();
+      const hitX = span * (0.58 + sweep * 0.22);
+      const hitY = -16 * sweep;
+      if (!reduced) {
+        for (let i = 0; i < 6; i++) {
+          const s = fx.id * 11 + i * 23;
+          shard(c, hitX - 24 + seed01(s) * 28, hitY + (seed01(s + 2) - 0.5) * 44, 48 + seed01(s + 4) * 42, -16 + seed01(s + 6) * 24, 0.22, i % 2 === 0 ? '#ffd87c' : '#ff3048');
+        }
+      }
+      drawShockRing3D(c, hitX, hitY, 14 + sweep * 26, 36 + sweep * 32, -0.25, '#e8223c', '#ffe49e', 3.6 * beatFade, beatFade * 0.9);
+      drawCrossStarburst(c, hitX, hitY, (reduced ? 66 : 136) * beatFade, (reduced ? 44 : 88) * beatFade, 9 * beatFade, '#ff384e', '#ffe8a4', -0.2, beatFade, reduced);
+    } else if (beat === 1) {
+      // Beat 2: Fierce Reverse Diagonal Cross-Lash + Cursed Violet Lightning!
+      const rad = span * 0.62;
+      c.save();
+      c.translate(span * 0.34, -8);
+      c.rotate(0.28);
+      drawPlayfulCloudWhipArc(c, rad, -1.25, -1.25 + sweep * 2.45, 24, beatFade, reduced);
+      // Secondary trailing whip arc for blistering 3-section velocity!
+      c.globalAlpha *= 0.72;
+      drawPlayfulCloudWhipArc(c, rad * 0.82, -1.0, -1.0 + sweep * 2.1, 14, beatFade, reduced);
+      c.restore();
 
-    // Compact, taut Playful Cloud crimson staff + gold chain extending cleanly from Geto's grip toward the impact point!
-    const handX = 28 + beat * 8;
-    const handY = beat === 1 ? -12 : -2;
-    const thrust = 0.45 + 0.55 * swing;
-    const midX = handX + span * 0.34 * thrust;
-    const midY = handY + (beat === 0 ? -14 : beat === 1 ? 14 : -4) * swing;
-    const tipX = handX + span * 0.72 * thrust;
-    const tipY = handY + (beat === 0 ? 12 : beat === 1 ? -16 : 6) * swing;
-    drawPlayfulCloudSegment(c, handX - 18, handY + 8, handX + 12, handY - 2, 6.2);
-    drawPlayfulCloudChain(c, handX + 12, handY - 2, handX + 20, handY - 4);
-    drawPlayfulCloudSegment(c, handX + 20, handY - 4, midX, midY, 6.2);
-    drawPlayfulCloudChain(c, midX, midY, midX + 8, midY);
-    drawPlayfulCloudSegment(c, midX + 8, midY, tipX, tipY, 6.4);
+      const hitX = span * (0.64 + sweep * 0.22);
+      const hitY = 6;
+      if (!reduced) {
+        c.strokeStyle = '#d47cff';
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(span * 0.22, -26);
+        c.lineTo(hitX * 0.72, -4);
+        c.lineTo(hitX * 0.86, 12);
+        c.lineTo(hitX + 26, -6);
+        c.stroke();
+      }
+      drawShockRing3D(c, hitX, hitY, 16 + sweep * 30, 40 + sweep * 38, 0.22, '#c858ff', '#ffe49e', 3.8 * beatFade, beatFade * 0.92);
+      drawCrossStarburst(c, hitX, hitY, (reduced ? 72 : 148) * beatFade, (reduced ? 46 : 96) * beatFade, 10 * beatFade, '#ff3850', '#ffe49e', 0.34, beatFade, reduced);
+    } else {
+      // Beat 3: Catastrophic Playful Cloud Heavy Slam Finisher (碎地赤金重击爆裂)!
+      const slam = easeOut(unit(beatT * 2.1));
+      const hitX = span * (0.72 + slam * 0.2);
+      const rad = span * 0.68;
 
-    if (!reduced) c.globalCompositeOperation = 'lighter';
-    drawCrossStarburst(
-      c,
-      tipX,
-      tipY,
-      (reduced ? 62 : 132) * Math.max(0.35, beatFade),
-      (reduced ? 42 : 88) * Math.max(0.35, beatFade),
-      10 * Math.max(0.35, beatFade),
-      '#ff4054',
-      '#ffe49e',
-      beat * 0.4,
-      Math.max(0.35, beatFade),
-      reduced,
-    );
-    if (beat === 2 && beatT > 0.25) {
-      const slamT = unit((beatT - 0.25) / 0.75);
-      drawShockRing3D(c, tipX, 0, 22 + slamT * 42, 46 + slamT * 52, 0, '#ff4858', '#ffe49e', 4 * (1 - slamT), (1 - slamT) * 0.92);
+      // Ground fissure & blasted rubble under the impact zone!
+      drawPlayfulCloudGroundCrack(c, span * 0.22, span * 0.84, floorOff, beatFade * 0.95, fx.id * 17, reduced);
+
+      // Massive overhead-to-forward crimson-gold kinetic shock cone + twin whip arc!
+      c.save();
+      c.translate(span * 0.36, -6);
+      c.rotate(-0.08);
+      drawPlayfulCloudWhipArc(c, rad, -1.35, -1.35 + slam * 2.65, 30, beatFade, reduced);
+      c.restore();
+
+      // Blasting shock cone tearing horizontally forward from Geto's strike!
+      const coneGrad = c.createLinearGradient(span * 0.14, 0, hitX + 44, 0);
+      coneGrad.addColorStop(0, '#14041200');
+      coneGrad.addColorStop(0.35, '#8c1228a8');
+      coneGrad.addColorStop(0.76, '#ff344ce0');
+      coneGrad.addColorStop(1, '#fff0c8');
+      c.save();
+      if (!reduced) c.globalCompositeOperation = 'lighter';
+      c.globalAlpha *= beatFade * 0.88;
+      c.fillStyle = coneGrad;
+      c.beginPath();
+      c.moveTo(span * 0.16, -10);
+      c.quadraticCurveTo(hitX * 0.65, -48 * slam, hitX + 44, 0);
+      c.quadraticCurveTo(hitX * 0.65, 48 * slam, span * 0.16, 10);
+      c.closePath();
+      c.fill();
+      c.restore();
+
+      drawShockRing3D(c, hitX, 0, 20 + slam * 44, 48 + slam * 56, 0, '#ff2c44', '#ffe8a4', 4.8 * beatFade, beatFade * 0.95);
+      drawShockRing3D(c, hitX - 18, floorOff - 4, 28 + slam * 68, 16 + slam * 16, 0, '#b84cff', '#ffe092', 3.4 * beatFade, beatFade * 0.88);
+      if (!reduced) c.globalCompositeOperation = 'lighter';
+      drawCrossStarburst(c, hitX, -4, (reduced ? 84 : 176) * beatFade, (reduced ? 58 : 118) * beatFade, 13 * beatFade, '#ff344a', '#fff0c4', 0.12, beatFade, reduced);
     }
+
     c.restore();
     return;
   }

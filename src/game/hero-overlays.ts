@@ -204,8 +204,12 @@ function drawGetoOverlay(c: Canvas, state: BattleState, camera: number, w: numbe
 
   const dragon = state.effects.find((fx) => fx.skillId === 'geto-dragon' && fx.kind === 'beam');
   if (dragon !== undefined) {
-    const ox = (dragon.facing === 1 ? dragon.x : dragon.x + dragon.w) - camera;
-    drawQuickBurstFlash(c, ox, dragon.y + dragon.h * 0.4, w, h, unit(dragon.progress), '#ffffff', '#88ecff', reduced);
+    const p = unit(dragon.progress);
+    const ox = (dragon.castOrigin?.x ?? (dragon.facing === 1 ? dragon.x : dragon.x + dragon.w)) - camera;
+    // Flash cleanly right as Rainbow Dragon finishes its mid-air pause and launches forward!
+    if (p >= 0.42 && p < 0.72) {
+      drawQuickBurstFlash(c, ox + dragon.facing * 72, dragon.y + dragon.h * 0.36, w, h, unit((p - 0.42) / 0.3), '#ffffff', '#88ecff', reduced);
+    }
     return;
   }
 
@@ -220,47 +224,64 @@ function drawYutaOverlay(c: Canvas, state: BattleState, camera: number, w: numbe
   const pose = state.player.pose;
   if (pose?.skill?.id === 'yuta-domain' && pose.frame <= pose.startup) {
     const t = unit(pose.frame / Math.max(1, pose.startup));
-    drawCinematicFrame(c, w, h, easeOut(t * 4), t, reduced, '#0d0618', '#ff64b2', '#ffe29e');
-    drawCalligraphyBanner(c, w, h, '这可是纯爱啊 · 真赝相爱', t, '#0d0618ee', '#fff0f8', '#ff82c4');
+    drawCinematicFrame(c, w, h, easeOut(t * 4), t, reduced, '#0a081a', '#8ce8ff', '#ff82cc');
+    drawCalligraphyBanner(c, w, h, '真赝相爱 · 狂风剑岚', t, '#0b081aee', '#f4fbff', '#ff88ce');
     if (t > 0.78) {
       const surge = unit((t - 0.78) / 0.22);
       c.save();
-      c.globalAlpha = surge * (reduced ? 0.26 : 0.86);
-      c.fillStyle = '#fff4fa';
+      c.globalAlpha = surge * (reduced ? 0.24 : 0.82);
+      c.fillStyle = '#f2fbff';
       c.fillRect(0, 0, w, h);
       if (!reduced) {
         c.globalCompositeOperation = 'lighter';
-        drawCrossStarburst(c, w * 0.5, h * 0.45, w * 0.75 * surge, h * 0.5 * surge, 18 * surge, '#ff56a8', '#ffffff', 0.1, surge, false);
+        drawCrossStarburst(c, w * 0.5, h * 0.45, w * 0.72 * surge, h * 0.48 * surge, 16 * surge, '#70e0ff', '#ffffff', 0.12, surge, false);
       }
       c.restore();
     }
     return;
   }
 
-  const loveBeam: Effect | undefined = state.effects.find((fx) => fx.skillId === 'yuta-domain' && fx.kind === 'beam');
-  if (loveBeam !== undefined) {
-    const p = unit(loveBeam.progress);
-    const ox = (loveBeam.facing === 1 ? loveBeam.x : loveBeam.x + loveBeam.w) - camera;
-    if (p < 0.14) {
-      drawImpactFrame(c, w, h, unit(p / 0.14), loveBeam.id * 29, reduced ? '#f2e8f0' : '#ffffff', '#0a0514', '#ff489c', reduced);
-    } else if (p < 0.78) {
-      drawCinematicFrame(c, w, h, 0.52, p * 5, reduced, '#0d0618', '#ff64b2', '#ffe49e');
-      drawQuickBurstFlash(c, ox, loveBeam.y + loveBeam.h * 0.5, w, h, p - 0.12, '#ffffff', '#ff7cc2', reduced);
+  const tempest: Effect | undefined = state.effects.find((fx) => fx.skillId === 'yuta-domain' && fx.kind === 'beam');
+  if (tempest !== undefined) {
+    const p = unit(tempest.progress);
+    const contact = tempest.waveContact;
+    if (contact !== undefined && contact.progress < 0.28) {
+      // Pure white-ink-rose Sword-Tempest Manga Impact Frame right as the hurricane detonates!
+      drawImpactFrame(c, w, h, unit(contact.progress / 0.28), tempest.id * 29, reduced ? '#edf3f8' : '#ffffff', '#080814', '#ff54b4', reduced);
+    } else if (p < 0.84) {
+      drawCinematicFrame(c, w, h, 0.46, p * 6, reduced, '#0a081a', '#8ce8ff', '#ff84ca');
+      const ox = (tempest.waveHead?.x ?? tempest.castOrigin?.x ?? tempest.x) - camera;
+      if (p < 0.22) drawQuickBurstFlash(c, ox, FLOOR_MID_Y(h), w, h, p * 1.4, '#ffffff', '#94ecff', reduced);
     }
     return;
   }
 
   const speech = state.effects.find((fx) => fx.skillId === 'yuta-speech' && fx.kind === 'speech');
   if (speech !== undefined) {
-    drawQuickBurstFlash(c, speech.x + speech.w * 0.5 - camera, speech.y + speech.h * 0.45, w, h, unit(speech.progress), '#ffffff', '#ff70cc', reduced);
+    const p = unit(speech.progress);
+    const sx = speech.x + speech.w * 0.5 - camera;
+    if (p < 0.28) {
+      drawQuickBurstFlash(c, sx, speech.y + speech.h * 0.45, w, h, p * 1.3, '#ffffff', '#ff70cc', reduced);
+    } else if (p >= 0.65 && p < 0.88) {
+      drawQuickBurstFlash(c, sx + speech.facing * 42, speech.y + speech.h * 0.65, w, h, unit((p - 0.65) / 0.23), '#ffffff', '#88eeff', reduced);
+    }
     return;
   }
 
-  const ice = state.effects.find((fx) => fx.skillId === 'yuta-ice' && fx.kind === 'burst');
-  if (ice !== undefined) {
-    const ox = (ice.facing === 1 ? ice.x : ice.x + ice.w) - camera;
-    drawQuickBurstFlash(c, ox, ice.y + ice.h * 0.5, w, h, unit(ice.progress), '#ffffff', '#72ecff', reduced);
+  const iaido = state.effects.find((fx) => fx.skillId === 'yuta-ice' && fx.kind === 'burst');
+  if (iaido !== undefined) {
+    const p = unit(iaido.progress);
+    const ox = (iaido.castOrigin?.x ?? (iaido.facing === 1 ? iaido.x : iaido.x + iaido.w)) - camera;
+    if (p < 0.26) {
+      drawQuickBurstFlash(c, ox + iaido.facing * 120, iaido.y + iaido.h * 0.5, w, h, p * 1.4, '#ffffff', '#72ecff', reduced);
+    } else if (p >= 0.3 && p < 0.56) {
+      drawQuickBurstFlash(c, ox + iaido.facing * 180, iaido.y + iaido.h * 0.5, w, h, unit((p - 0.3) / 0.26), '#ffffff', '#ff78cc', reduced);
+    }
   }
+}
+
+function FLOOR_MID_Y(h: number): number {
+  return h * 0.58;
 }
 
 /**

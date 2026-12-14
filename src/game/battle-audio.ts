@@ -248,6 +248,10 @@ export class BattleAudio {
         } else if (isLimitlessSkill(skill.id)) {
           const { cue, volume } = limitlessReleaseSounds[skill.id];
           this.effect(cue, 'technique', volume, 3, time);
+        } else if (skill.id === 'yuta-domain') {
+          // Wild Sword-Tempest unleashes roaring gale blast + razor katana cleave!
+          this.effect('redRelease', 'technique', 0.72, 3, time);
+          this.effect('blade', 'motion', 0.54, 3, time, pitchJitter());
         } else if (skill.kind === 'sweep' || skill.kind === 'dash') {
           this.effect('blade', 'motion', 0.44, 3, time, pitchJitter());
         } else if (skill.kind === 'heal') {

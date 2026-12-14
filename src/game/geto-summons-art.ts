@@ -1,7 +1,11 @@
 import { drawCrossStarburst, drawShockRing3D } from './limitless-sakuga';
 import { skillTexture } from './skill-textures';
-import { decay, disc, easeOut, seed01, TAU, unit, type Canvas } from './technique-brush';
+import { decay, disc, easeOut, seed01, shard, TAU, unit, type Canvas } from './technique-brush';
 import type { Facing } from './types';
+
+/** Shared timing constants so engine hit wave syncs cleanly with Rainbow Dragon's hover pause & charge! */
+export const RAINBOW_DRAGON_LIFE = 152;
+export const RAINBOW_DRAGON_LAUNCH_FRAC = 0.44;
 
 function drawSummonPortal(c: Canvas, x: number, y: number, rx: number, ry: number, rim: string, accent: string, alpha: number): void {
   if (alpha <= 0.02) return;
@@ -15,87 +19,174 @@ function drawSummonPortal(c: Canvas, x: number, y: number, rx: number, ry: numbe
 
 /**
  * Special Grade Curse: Rainbow Dragon (特级咒灵·虹龙) —
- * 6-frame (2x3) animated anime sprite sheet gliding majestically out of an aerial curse gate behind Geto!
+ * 3-phase choreography:
+ * 1. 0.00..0.16 — Slithers majestically out of an aerial curse gate behind Geto.
+ * 2. 0.16..0.44 — Hovers & coils clearly in mid-air above/beside Geto (~0.7s pause!) gathering iridescent wind rings.
+ * 3. 0.44..1.00 — Snaps forward with a sonic ring and glides gracefully across the entire battlefield!
  */
 export function drawRainbowDragon(c: Canvas, originX: number, floorY: number, facing: Facing, span: number, t: number, _id: number, reduced: boolean): void {
-  const fade = easeOut(unit(t * 5.2)) * decay(t, 0.78, 0.22);
+  const fade = easeOut(unit(t * 7.5)) * decay(t, 0.84, 0.16);
   if (fade <= 0.01) return;
 
-  const portalX = originX - facing * 38;
-  const portalY = floorY - 122;
-  const totalTravel = Math.max(460, span + 110);
-  // Smooth, readable pacing (~1.6s) so every undulating frame of Rainbow Dragon is clearly visible!
-  const fly = easeOut(unit(t * 1.06));
-  const dragonX = portalX + facing * (34 + fly * totalTravel);
-  const dragonY = portalY + Math.sin(t * Math.PI * 2.2) * 20;
+  const portalX = originX - facing * 52;
+  const portalY = floorY - 144;
+  const hoverX = originX + facing * 74;
+  const hoverY = floorY - 142;
+  const totalTravel = Math.max(580, span + 140);
+
+  let dragonX: number;
+  let dragonY: number;
+  let pitch = 0;
+  let dragonScale = 1;
+  let flyProgress = 0;
+
+  if (t < 0.16) {
+    // Phase 1: Emergence from dark-pearl aerial gate behind Geto.
+    const e = easeOut(unit(t / 0.16));
+    dragonX = portalX + (hoverX - portalX) * e;
+    dragonY = portalY + (hoverY - portalY) * e - Math.sin(e * Math.PI) * 14;
+    dragonScale = 0.78 + 0.22 * e;
+    pitch = -0.06 * (1 - e);
+  } else if (t < RAINBOW_DRAGON_LAUNCH_FRAC) {
+    // Phase 2: Clear Mid-Air Hover & Coil Pause (~0.7s) so every scale, horn & claw reads cleanly!
+    const p = unit((t - 0.16) / (RAINBOW_DRAGON_LAUNCH_FRAC - 0.16));
+    const coilBob = Math.sin(p * Math.PI * 2.0) * 9;
+    const pullBack = p > 0.74 ? -easeOut(unit((p - 0.74) / 0.26)) * 22 : Math.sin(p * Math.PI) * 10;
+    dragonX = hoverX + facing * pullBack;
+    dragonY = hoverY + coilBob;
+    dragonScale = 1.0 + (p > 0.74 ? (p - 0.74) * 0.26 : Math.sin(p * Math.PI) * 0.04);
+    pitch = Math.cos(p * Math.PI * 2.0) * 0.04;
+  } else {
+    // Phase 3: Sonic Launch & Majestic Undulating Glide Across the Battlefield!
+    flyProgress = unit((t - RAINBOW_DRAGON_LAUNCH_FRAC) / (1 - RAINBOW_DRAGON_LAUNCH_FRAC));
+    // Smooth acceleration into steady readable cruise (not an instant blink!).
+    const glide = flyProgress < 0.18 ? ((flyProgress / 0.18) ** 1.65) * 0.16 : 0.16 + ((flyProgress - 0.18) / 0.82) * 0.84;
+    dragonX = hoverX + facing * (glide * totalTravel);
+    dragonY = hoverY + Math.sin(flyProgress * Math.PI * 3.0) * 24 + glide * 18;
+    dragonScale = 1.06;
+    pitch = Math.cos(flyProgress * Math.PI * 3.0) * 0.065;
+  }
 
   c.save();
   c.globalAlpha *= fade;
 
-  // 1. Swirling dark-pearl summoning gate behind Geto from which Rainbow Dragon emerges.
-  const portalFade = easeOut(unit(t * 7)) * decay(t, 0.45, 0.55);
-  drawSummonPortal(c, portalX, portalY, 26, 52, '#88eeff', '#fff0c8', portalFade);
+  // 1. Swirling dark-pearl summoning gate behind Geto (stays open cleanly through emergence & pause).
+  const portalFade = easeOut(unit(t * 9)) * decay(t, 0.44, 0.26);
+  drawSummonPortal(c, portalX, portalY, 30, 58, '#88eeff', '#fff0c8', portalFade);
 
-  // 2. Iridescent cyan-lavender slipstream wake behind Rainbow Dragon.
-  const wakeLen = Math.max(48, Math.abs(dragonX - portalX));
-  c.save();
-  c.translate(portalX, dragonY);
-  c.scale(facing, 1);
-  if (!reduced) c.globalCompositeOperation = 'lighter';
-  const trailGrad = c.createLinearGradient(0, 0, wakeLen, 0);
-  trailGrad.addColorStop(0, '#88eeff00');
-  trailGrad.addColorStop(0.45, '#9ceeff48');
-  trailGrad.addColorStop(0.82, '#e4ccff78');
-  trailGrad.addColorStop(1, '#ffffff99');
-  c.fillStyle = trailGrad;
-  c.beginPath();
-  c.moveTo(0, -14);
-  c.quadraticCurveTo(wakeLen * 0.55, -48, wakeLen, -24);
-  c.lineTo(wakeLen, 24);
-  c.quadraticCurveTo(wakeLen * 0.55, 48, 0, 14);
-  c.closePath();
-  c.fill();
-  drawShockRing3D(c, wakeLen * 0.84, 0, 18, 52, 0, '#96eeff', '#ffffff', 3 * fade, fade * 0.8);
-  c.restore();
+  // 2. Hover-pause gathering aura rings & subtle halo BEHIND Rainbow Dragon so its scales & face stay 100% unobstructed!
+  if (t >= 0.12 && t < RAINBOW_DRAGON_LAUNCH_FRAC + 0.12) {
+    const p = unit((t - 0.12) / (RAINBOW_DRAGON_LAUNCH_FRAC - 0.12));
+    const auraFade = Math.sin(Math.min(1, p) * Math.PI) * decay(t, RAINBOW_DRAGON_LAUNCH_FRAC, 0.12);
+    if (auraFade > 0.02) {
+      c.save();
+      if (!reduced) c.globalCompositeOperation = 'lighter';
+      const glow = c.createRadialGradient(dragonX, dragonY, 18, dragonX, dragonY, 175);
+      glow.addColorStop(0, '#ffffff34');
+      glow.addColorStop(0.45, '#86eeff36');
+      glow.addColorStop(0.8, '#c89cff20');
+      glow.addColorStop(1, '#86eeff00');
+      disc(c, dragonX, dragonY, 175, 92, glow);
+      // Contracting wind rings gathering subtly around the dragon's mid-coil behind the head!
+      const ringCycle = (t * 4.2) % 1;
+      drawShockRing3D(
+        c,
+        dragonX - facing * 12,
+        dragonY + 4,
+        36 + (1 - ringCycle) * 58,
+        52 + (1 - ringCycle) * 66,
+        0.12,
+        '#86eeff',
+        '#fff4d6',
+        2.4,
+        auraFade * 0.72,
+      );
+      c.restore();
+    }
+  }
 
-  // 3. Render 6-frame (2x3) animated Rainbow Dragon sprite sheet, clipped cleanly to emerge from the portal!
+  // 3. Explosive sonic launch ring right when Rainbow Dragon breaks out of its hover pause!
+  if (t >= RAINBOW_DRAGON_LAUNCH_FRAC && t < RAINBOW_DRAGON_LAUNCH_FRAC + 0.24) {
+    const lT = unit((t - RAINBOW_DRAGON_LAUNCH_FRAC) / 0.24);
+    const lFade = (1 - lT) ** 1.4;
+    drawShockRing3D(c, hoverX + facing * 18, hoverY, 22 + lT * 46, 56 + lT * 82, 0, '#7ceeff', '#ffffff', 5.2 * lFade, lFade * 0.96);
+    drawShockRing3D(c, hoverX - facing * 12, hoverY, 16 + lT * 34, 42 + lT * 62, 0, '#d8a6ff', '#fff0c8', 3.4 * lFade, lFade * 0.85);
+  }
+
+  // 4. Iridescent cyan-lavender slipstream wake trailing behind Rainbow Dragon during flight!
+  if (flyProgress > 0.01) {
+    const wakeLen = Math.min(340, Math.max(64, Math.abs(dragonX - hoverX) + 40));
+    c.save();
+    c.translate(dragonX - facing * wakeLen, dragonY);
+    c.scale(facing, 1);
+    if (!reduced) c.globalCompositeOperation = 'lighter';
+    const trailGrad = c.createLinearGradient(0, 0, wakeLen, 0);
+    trailGrad.addColorStop(0, '#88eeff00');
+    trailGrad.addColorStop(0.45, '#9ceeff48');
+    trailGrad.addColorStop(0.82, '#e4ccff78');
+    trailGrad.addColorStop(1, '#ffffff99');
+    c.fillStyle = trailGrad;
+    c.beginPath();
+    c.moveTo(0, -14);
+    c.quadraticCurveTo(wakeLen * 0.55, -52, wakeLen, -24);
+    c.lineTo(wakeLen, 24);
+    c.quadraticCurveTo(wakeLen * 0.55, 52, 0, 14);
+    c.closePath();
+    c.fill();
+    drawShockRing3D(c, wakeLen * 0.84, 0, 18, 56, 0, '#96eeff', '#ffffff', 3.2 * fade, fade * 0.82);
+    if (!reduced) {
+      for (let i = 0; i < 6; i++) {
+        const s = _id * 17 + i * 29;
+        const sx = wakeLen * (0.15 + seed01(s) * 0.78);
+        const sy = (seed01(s + 2) - 0.5) * 68;
+        shard(c, sx, sy, 44 + seed01(s + 4) * 46, (seed01(s + 6) - 0.5) * 10, 0.16, i % 2 === 0 ? '#ffffff' : '#92eeff');
+      }
+    }
+    c.restore();
+  }
+
+  // 5. Render 6-frame (2x3) animated Rainbow Dragon sprite sheet — large, crisp, and fully visible during pause & glide!
   const sheet = skillTexture('geto-dragon');
   if (sheet !== undefined && sheet.naturalWidth > 0) {
     const cols = 2;
     const rows = 3;
     const cellW = sheet.naturalWidth / cols;
     const cellH = sheet.naturalHeight / rows;
-    const frameIdx = reduced ? 2 : Math.floor(t * 13) % (cols * rows);
+    const frameIdx = reduced ? 2 : Math.floor(t * 20) % (cols * rows);
     const sx = (frameIdx % cols) * cellW;
     const sy = Math.floor(frameIdx / cols) * cellH;
-    const drawW = 368;
+    const drawW = 416 * dragonScale;
     const drawH = (drawW * cellH) / Math.max(1, cellW);
 
     c.save();
-    // Clip behind the portal plane so the dragon literally slithers out of the curse gate!
-    c.beginPath();
-    if (facing === 1) c.rect(portalX - 8, 0, 2400, floorY + 200);
-    else c.rect(portalX - 2392, 0, 2400, floorY + 200);
-    c.clip();
+    // Only clip behind the portal plane during initial emergence so the coiled dragon shines cleanly!
+    if (t < 0.22) {
+      c.beginPath();
+      if (facing === 1) c.rect(portalX - 8, 0, 2400, floorY + 200);
+      else c.rect(portalX - 2392, 0, 2400, floorY + 200);
+      c.clip();
+    }
 
     c.translate(dragonX, dragonY);
     c.scale(facing, 1);
-    c.rotate(Math.cos(t * Math.PI * 2.2) * 0.06);
-    c.drawImage(sheet, sx, sy, cellW, cellH, -drawW * 0.55, -drawH * 0.5, drawW, drawH);
+    c.rotate(pitch);
+    c.drawImage(sheet, sx, sy, cellW, cellH, -drawW * 0.52, -drawH * 0.5, drawW, drawH);
     c.restore();
   }
 
+  // 6. Subtle iridescent wind-gleam ahead of Rainbow Dragon's jaws (never obscuring its head or eyes!).
+  const glintPower = t < 0.24 ? 0.2 : t < RAINBOW_DRAGON_LAUNCH_FRAC ? 0.25 + 0.4 * unit((t - 0.28) / 0.16) : 0.56;
   drawCrossStarburst(
     c,
-    dragonX + facing * 124,
-    dragonY - 6,
-    (reduced ? 56 : 112) * fade,
-    (reduced ? 38 : 76) * fade,
-    8 * fade,
+    dragonX + facing * 198 * dragonScale,
+    dragonY - 4,
+    (reduced ? 30 : 58) * fade * glintPower,
+    (reduced ? 20 : 38) * fade * glintPower,
+    4.5 * fade * glintPower,
     '#7ceeff',
     '#fff0c8',
-    t * 3,
-    fade,
+    t * 3.2,
+    fade * glintPower * 0.78,
     reduced,
   );
   c.restore();
@@ -193,40 +284,22 @@ export function drawNightParadeSpirits(
     }
   }
 
-  // 4. Giant spectral Kuchisake-Onna Shears (裂口女巨剪) snapping deliberately twice during the parade!
-  const snapCycle = (t * 2.2) % 1;
-  const openAngle = (1 - easeOut(unit(snapCycle * 1.8))) * 0.56 + 0.04;
-  const shearX = originX + facing * (span * 0.52);
-  const shearY = floorY - 98;
-  c.save();
-  c.translate(shearX, shearY);
-  c.scale(facing, 1);
-  c.globalAlpha = paradeFade * (snapCycle < 0.78 ? 0.94 : 0.42);
-  for (const s of [-1, 1] as const) {
+  // 4. Swirling abyssal violet-gold cursed spirit wisps drifting along the advancing parade tide (no scissors!).
+  if (!reduced) {
     c.save();
-    c.rotate(s * openAngle);
-    c.fillStyle = '#0c0818';
-    c.beginPath();
-    c.moveTo(-24, 0);
-    c.lineTo(106, s * 10);
-    c.lineTo(128, 0);
-    c.lineTo(16, -s * 14);
-    c.closePath();
-    c.fill();
-    c.fillStyle = '#dce4f5';
-    c.beginPath();
-    c.moveTo(-12, 0);
-    c.lineTo(104, s * 6);
-    c.lineTo(122, 0);
-    c.lineTo(18, -s * 8);
-    c.closePath();
-    c.fill();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 10; i++) {
+      const s = id * 19 + i * 37.3;
+      const cyc = (t * 1.45 + seed01(s)) % 1;
+      const wx = originX - facing * 42 + facing * (cyc * (span + 150));
+      const wy = floorY - 26 - seed01(s + 2) * 124 + Math.sin(cyc * TAU * 1.8 + i) * 14;
+      const wAlpha = paradeFade * Math.sin(cyc * Math.PI) * 0.72;
+      c.globalAlpha = wAlpha;
+      shard(c, wx, wy, facing * (34 + seed01(s + 4) * 38), (seed01(s + 6) - 0.5) * 14, 0.22, i % 3 === 0 ? '#ffd88a' : '#b85eff');
+      disc(c, wx, wy, 4.2, 2.8, i % 2 === 0 ? '#e4a6ff' : '#ffe09c');
+    }
     c.restore();
   }
-  if (snapCycle > 0.42 && snapCycle < 0.62) {
-    drawCrossStarburst(c, 82, 0, 128, 68, 12, '#ff4872', '#ffffff', 0, 0.95, reduced);
-  }
-  c.restore();
 
   c.restore();
 }

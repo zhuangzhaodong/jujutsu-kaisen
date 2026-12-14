@@ -35,3 +35,83 @@ export function SpreadWingEagleIcon({ size = 20, ...props }: IconProps) {
     </svg>
   );
 }
+
+/**
+ * Iaido Sky-Rending Flash icon for Yuta's I skill (居合·断空斩).
+ */
+export function IaidoSlashIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      {/* Razor diagonal katana flash arc */}
+      <path d="M3 18.5 20.5 4.5" />
+      <path d="M5.5 20.5 17 11.5" strokeOpacity={0.55} />
+      {/* Katana guard & hilt */}
+      <path d="M4.2 14.5 8.5 19.2" />
+      {/* Gleaming star glint */}
+      <path d="M17.5 3v4M15.5 5h4" />
+    </svg>
+  );
+}
+
+/**
+ * Falling Spectral Blade Rain icon for Yuta's O skill (咒言·万剑裁决).
+ */
+export function BladeRainIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      {/* Three descending spectral katanas */}
+      <path d="M12 3v16M9.5 6.5h5" />
+      <path d="M6 5v11.5M4.2 8h3.6" strokeOpacity={0.8} />
+      <path d="M18 5v11.5M16.2 8h3.6" strokeOpacity={0.8} />
+      {/* Impact shock arc */}
+      <path d="M5 20.5c3.5-1.5 10.5-1.5 14 0" strokeOpacity={0.65} />
+    </svg>
+  );
+}
+
+/**
+ * Raging Sword-Tempest icon for Yuta's P Ultimate (真赝相爱·狂风剑岚).
+ */
+export function SwordTempestIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      {/* Wild swirling gale currents */}
+      <path d="M3 9h12.5a2.5 2.5 0 1 0-2.5-2.5" />
+      <path d="M2 13.5h16a2.5 2.5 0 1 1-2.5 2.5" />
+      <path d="M5 18h7.5" strokeOpacity={0.75} />
+      {/* Slashing katana cutting across the tempest */}
+      <path d="M6.5 19.5 19.5 4.5" />
+      <path d="M16 4.5h3.5V8" />
+    </svg>
+  );
+}

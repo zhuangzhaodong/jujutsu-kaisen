@@ -16,7 +16,6 @@ import {
   Pause,
   PawPrint,
   Skull,
-  Snowflake,
   Sparkles,
   Swords,
   Target,
@@ -30,7 +29,7 @@ import type { BattleHud, Joystick } from './BattleView';
 import { CURSES, HEROES, STAGES } from './data';
 import { endlessSkillCooldown, endlessSkillCost } from './endless';
 import { EndlessUpgrade } from './EndlessUpgrade';
-import { SpreadWingEagleIcon } from './SkillIcons';
+import { BladeRainIcon, IaidoSlashIcon, SpreadWingEagleIcon, SwordTempestIcon } from './SkillIcons';
 import { SKILL_ACTIONS, type Action, type RunConfig, type SkillKind, type UpgradeId } from './types';
 import './BattleHud.css';
 
@@ -53,9 +52,10 @@ const skillIcons: Record<SkillKind, ActionIcon> = {
 const domainIcons: Partial<Record<string, ActionIcon>> = {
   'gojo-domain': Maximize,
   'megumi-domain': Maximize,
-  'yuta-domain': Crosshair,
+  'yuta-domain': SwordTempestIcon,
   'yuta-rika': Ghost,
-  'yuta-ice': Snowflake,
+  'yuta-ice': IaidoSlashIcon,
+  'yuta-speech': BladeRainIcon,
   'geto-playful-cloud': Swords,
   'geto-dragon': Flame,
   'geto-parade': Skull,

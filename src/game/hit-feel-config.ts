@@ -101,7 +101,7 @@ export function resolveHitMaterial(hit: Pick<BattleHit, 'skillId' | 'source' | '
   const id = hit.skillId ?? '';
   if (!hit.outgoing) return 'blood';
   if (hit.source === 'normal') return hit.heroId === 'yuta' ? 'blade' : 'fist';
-  if (id === 'yuta-ice' || id === 'gojo-domain') return 'blade';
+  if (id === 'yuta-ice' || id === 'yuta-speech' || id === 'yuta-domain' || id === 'gojo-domain') return 'blade';
   if (id === 'megumi-nue' || id === 'megumi-combination') return 'lightning';
   if (
     id === 'gojo-red' ||
@@ -110,8 +110,7 @@ export function resolveHitMaterial(hit: Pick<BattleHit, 'skillId' | 'source' | '
     id === 'geto-uzumaki' ||
     id === 'geto-playful-cloud' ||
     id === 'geto-dragon' ||
-    id === 'yuta-rika' ||
-    id === 'yuta-domain'
+    id === 'yuta-rika'
   ) {
     return 'heavy';
   }
@@ -161,7 +160,7 @@ export function hitColorFor(hit: Pick<BattleHit, 'skillId' | 'outgoing' | 'crit'
       if (hit.source === 'normal') {
         if (hit.heroId === 'gojo') return '#8ce4ff';
         if (hit.heroId === 'megumi') return '#54d4c4';
-        if (hit.heroId === 'geto') return '#ff6a64';
+        if (hit.heroId === 'geto') return '#ffd982';
         return '#ffffff';
       }
       return '#ffd6a9';
