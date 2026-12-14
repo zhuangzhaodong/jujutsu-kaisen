@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import nightRiftMaskUrl from '@/assets/menu/night-rift-mask.webp';
 import { createHomeBackdropFallback2D, createHomeBackdropWebGL, type HomeBackdropRenderer } from './home-backdrop-renderer';
 
 interface HomeBackdropCanvasProps {
@@ -9,8 +10,8 @@ interface HomeBackdropCanvasProps {
 
 /**
  * Full-frame GPU shader backdrop that animates the original night-rift.webp image itself
- * (continuous counter-clockwise black hole rotation + flowmap, drifting mist/smoke,
- * soft backlit misty rain, and wet-pavement reflection ripples).
+ * with a pixel-accurate mask (counter-clockwise black hole + cloud wisps, zero pole/house warp,
+ * curling volumetric fog/smoke, fragmented misty drizzle, and concentric ground puddle ripples).
  * Stays mounted across menu tabs so returning to Home resumes instantly with zero WebGL churn.
  */
 export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropCanvasProps) {
@@ -54,6 +55,22 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
       if (loadedRef.current) drawFrame(startMs === 0 ? 0 : (performance.now() - startMs) / 1000);
     });
     observer.observe(canvas);
+
+    const applyMask = (maskImg: HTMLImageElement) => {
+      if (disposed || maskImg.naturalWidth <= 0) return;
+      renderer.setMaskImage?.(maskImg);
+      if (loadedRef.current) drawFrame(startMs === 0 ? 0 : (performance.now() - startMs) / 1000);
+    };
+
+    const maskImg = new Image();
+    maskImg.decoding = 'async';
+    maskImg.onload = () => {
+      applyMask(maskImg);
+    };
+    maskImg.src = nightRiftMaskUrl;
+    if (maskImg.complete && maskImg.naturalWidth > 0) {
+      applyMask(maskImg);
+    }
 
     const startLoop = (img: HTMLImageElement) => {
       if (disposed || loadedRef.current || img.naturalWidth <= 0) return;
