@@ -16,7 +16,11 @@ void main() {
 //   - Short, fragmented, breeze-fluttering misty drizzle droplets (毛毛零碎的雨 — never rigid straight lines)
 //   - Concentric expanding ground puddle ripples (滴落地面碧波荡漾)
 const FRAGMENT_SHADER = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 
 varying vec2 vUv;
 uniform sampler2D uTex;
@@ -313,8 +317,8 @@ void main() {
 
 export interface HomeBackdropRenderer {
   render: (cssW: number, cssH: number, dpr: number, timeSec: number, reducedMotion: boolean) => void;
-  setImage: (img: HTMLImageElement) => void;
-  setMaskImage?: (img: HTMLImageElement) => void;
+  setImage: (img: HTMLImageElement) => boolean;
+  setMaskImage?: (img: HTMLImageElement) => boolean;
   dispose: () => void;
 }
 
@@ -389,16 +393,27 @@ export function createHomeBackdropWebGL(canvas: HTMLCanvasElement): HomeBackdrop
   let hasTexture = false;
 
   return {
-    setImage(img: HTMLImageElement) {
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      hasTexture = true;
+    setImage(img: HTMLImageElement): boolean {
+      try {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        if (gl.getError() !== gl.NO_ERROR) return false;
+        hasTexture = true;
+        return true;
+      } catch {
+        return false;
+      }
     },
-    setMaskImage(img: HTMLImageElement) {
-      gl.bindTexture(gl.TEXTURE_2D, maskTexture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    setMaskImage(img: HTMLImageElement): boolean {
+      try {
+        gl.bindTexture(gl.TEXTURE_2D, maskTexture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        return gl.getError() === gl.NO_ERROR;
+      } catch {
+        return false;
+      }
     },
     render(cssW: number, cssH: number, dpr: number, timeSec: number, reducedMotion: boolean) {
       if (!hasTexture) return;
@@ -438,16 +453,18 @@ export function createHomeBackdropWebGL(canvas: HTMLCanvasElement): HomeBackdrop
 }
 
 /**
- * Fallback Canvas 2D renderer used only if a device/WebView disables WebGL:
- * rotates a tightly bounded circular crop of night-rift.webp itself counter-clockwise.
+ * Rich Canvas 2D fallback renderer used whenever a mobile WebView disables WebGL
+ * or blocks cross-origin WebGL texture uploads: renders the CCW black hole swirl,
+ * drifting curling mist clouds, fragmented misty drizzle, and concentric puddle ripples.
  */
 export function createHomeBackdropFallback2D(canvas: HTMLCanvasElement): HomeBackdropRenderer | null {
   const ctx = canvas.getContext('2d');
   if (ctx === null) return null;
   let source: HTMLImageElement | null = null;
   return {
-    setImage(img: HTMLImageElement) {
+    setImage(img: HTMLImageElement): boolean {
       source = img;
+      return true;
     },
     render(cssW: number, cssH: number, dpr: number, timeSec: number, reducedMotion: boolean) {
       if (source === null || source.naturalWidth <= 0) return;
@@ -466,6 +483,7 @@ export function createHomeBackdropFallback2D(canvas: HTMLCanvasElement): HomeBac
       const oy = (cssH - dh) * 0.5;
       ctx.drawImage(source, ox, oy, dw, dh);
       if (!reducedMotion) {
+        // 1. Counter-clockwise rotating black-hole core tightly bounded to the inner rift.
         const cx = ox + dw * 0.75;
         const cy = oy + dh * 0.378;
         const r = dh * 0.088;
@@ -474,10 +492,68 @@ export function createHomeBackdropFallback2D(canvas: HTMLCanvasElement): HomeBac
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.clip();
         ctx.translate(cx, cy);
-        ctx.rotate(-timeSec * 0.4);
+        ctx.rotate(-timeSec * 0.42);
         ctx.translate(-cx, -cy);
-        ctx.globalAlpha = 0.88;
+        ctx.globalAlpha = 0.9;
         ctx.drawImage(source, ox, oy, dw, dh);
+        ctx.restore();
+
+        // 2. Drifting volumetric curling mist clouds (烟雨蒙蒙).
+        ctx.save();
+        for (let i = 0; i < 6; i++) {
+          const drift = ((timeSec * (0.045 + (i % 3) * 0.015) + i * 0.19) % 1.35) - 0.18;
+          const mx = cssW * (1 - drift);
+          const my = cssH * (0.56 + (i % 3) * 0.13) + Math.sin(timeSec * 0.6 + i * 2.1) * 14;
+          const rx = cssW * (0.16 + (i % 2) * 0.07);
+          const ry = cssH * (0.075 + (i % 3) * 0.025);
+          const g = ctx.createRadialGradient(mx, my, rx * 0.1, mx, my, rx);
+          g.addColorStop(0, i % 2 === 0 ? 'rgba(156, 140, 224, 0.22)' : 'rgba(124, 146, 198, 0.20)');
+          g.addColorStop(1, 'rgba(124, 146, 198, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 3. Fragmented misty drizzle droplets fluttering in a gentle breeze (毛毛零碎细雨).
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 42; i++) {
+          const seed = i * 37.3 + 11.7;
+          const h1 = Math.abs(Math.sin(seed * 12.9898) * 43758.5453) % 1;
+          const h2 = Math.abs(Math.sin(seed * 78.233) * 43758.5453) % 1;
+          const fall = (timeSec * (0.48 + h1 * 0.36) + h2) % 1;
+          const rx = ((h1 * 1.15 - fall * 0.12 + Math.sin(fall * 5 + i) * 0.012 + 1) % 1) * cssW;
+          const ry = fall * cssH;
+          const len = 7 + h2 * 10;
+          ctx.strokeStyle = i % 3 === 0 ? 'rgba(218, 206, 255, 0.34)' : 'rgba(196, 226, 255, 0.30)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 2.2, ry + len);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 4. Concentric ground puddle ripples on the wet cobblestone street (滴落地面碧波荡漾).
+        ctx.save();
+        for (let i = 0; i < 10; i++) {
+          const seed = i * 53.1 + 7.3;
+          const h1 = Math.abs(Math.sin(seed * 19.19) * 43758.5453) % 1;
+          const h2 = Math.abs(Math.sin(seed * 41.71) * 43758.5453) % 1;
+          const age = (timeSec * (0.36 + h1 * 0.24) + h2) % 1;
+          const px = cssW * (0.14 + h1 * 0.76);
+          const py = cssH * (0.76 + h2 * 0.2);
+          const alpha = Math.sin(age * Math.PI) * (1 - age) * 0.44;
+          const rx = 6 + age * 28;
+          const ry = rx * 0.36;
+          ctx.strokeStyle = i % 2 === 0 ? `rgba(148, 222, 252, ${String(alpha)})` : `rgba(210, 184, 255, ${String(alpha)})`;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
       ctx.restore();

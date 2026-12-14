@@ -15,10 +15,12 @@
   pointer-events: none;
 }
 .briefing-art {
+  z-index: -3;
   object-fit: cover;
   object-position: 57% center;
 }
 .briefing-fx {
+  z-index: -2;
   opacity: 0;
   transition: opacity 220ms ease-out;
 }

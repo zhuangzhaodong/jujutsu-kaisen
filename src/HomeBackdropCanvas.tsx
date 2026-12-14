@@ -8,11 +8,34 @@ interface HomeBackdropCanvasProps {
   reducedMotion: boolean;
 }
 
+function loadImageWithCorsFallback(url: string, wantCors: boolean, onReady: (img: HTMLImageElement) => void): () => void {
+  let cancelled = false;
+  const attach = (useCors: boolean) => {
+    const img = new Image();
+    img.decoding = 'async';
+    if (useCors) img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!cancelled && img.naturalWidth > 0) onReady(img);
+    };
+    img.onerror = () => {
+      if (!cancelled && useCors) attach(false);
+    };
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) {
+      if (!cancelled) onReady(img);
+    }
+  };
+  attach(wantCors);
+  return () => {
+    cancelled = true;
+  };
+}
+
 /**
  * Full-frame GPU shader backdrop that animates the original night-rift.webp image itself
  * with a pixel-accurate mask (counter-clockwise black hole + cloud wisps, zero pole/house warp,
  * curling volumetric fog/smoke, fragmented misty drizzle, and concentric ground puddle ripples).
- * Stays mounted across menu tabs so returning to Home resumes instantly with zero WebGL churn.
+ * Automatically remounts a clean Canvas 2D fallback if a mobile WebView blocks WebGL or cross-origin textures.
  */
 export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -20,13 +43,26 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
   const loadedRef = useRef(false);
   const activeRef = useRef(active);
   const reducedRef = useRef(reducedMotion);
+  const [mode, setMode] = useState<'webgl' | '2d'>('webgl');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
-    const renderer = createHomeBackdropWebGL(canvas) ?? createHomeBackdropFallback2D(canvas);
-    if (renderer === null) return;
+    let disposed = false;
+    const renderer = mode === 'webgl' ? createHomeBackdropWebGL(canvas) : createHomeBackdropFallback2D(canvas);
+    if (renderer === null) {
+      if (mode === 'webgl') {
+        const fallbackId = window.requestAnimationFrame(() => {
+          if (!disposed) setMode('2d');
+        });
+        return () => {
+          disposed = true;
+          window.cancelAnimationFrame(fallbackId);
+        };
+      }
+      return;
+    }
     rendererRef.current = renderer;
 
     let cssW = 0;
@@ -34,7 +70,6 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
     let dpr = 1;
     let rafId = 0;
     let startMs = 0;
-    let disposed = false;
 
     const measure = () => {
       const rect = canvas.getBoundingClientRect();
@@ -56,25 +91,26 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
     });
     observer.observe(canvas);
 
-    const applyMask = (maskImg: HTMLImageElement) => {
-      if (disposed || maskImg.naturalWidth <= 0) return;
-      renderer.setMaskImage?.(maskImg);
-      if (loadedRef.current) drawFrame(startMs === 0 ? 0 : (performance.now() - startMs) / 1000);
-    };
+    const cancelMask =
+      mode === 'webgl'
+        ? loadImageWithCorsFallback(nightRiftMaskUrl, true, (maskImg) => {
+            if (disposed) return;
+            const ok = renderer.setMaskImage?.(maskImg) ?? true;
+            if (!ok) {
+              setMode('2d');
+              return;
+            }
+            if (loadedRef.current) drawFrame(startMs === 0 ? 0 : (performance.now() - startMs) / 1000);
+          })
+        : () => undefined;
 
-    const maskImg = new Image();
-    maskImg.decoding = 'async';
-    maskImg.onload = () => {
-      applyMask(maskImg);
-    };
-    maskImg.src = nightRiftMaskUrl;
-    if (maskImg.complete && maskImg.naturalWidth > 0) {
-      applyMask(maskImg);
-    }
-
-    const startLoop = (img: HTMLImageElement) => {
-      if (disposed || loadedRef.current || img.naturalWidth <= 0) return;
-      renderer.setImage(img);
+    const cancelMain = loadImageWithCorsFallback(src, mode === 'webgl', (img) => {
+      if (disposed || loadedRef.current) return;
+      const ok = renderer.setImage(img);
+      if (!ok) {
+        if (mode === 'webgl') setMode('2d');
+        return;
+      }
       loadedRef.current = true;
       measure();
       drawFrame(0);
@@ -88,27 +124,19 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
         rafId = window.requestAnimationFrame(tick);
       };
       rafId = window.requestAnimationFrame(tick);
-    };
-
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      startLoop(img);
-    };
-    img.src = src;
-    if (img.complete && img.naturalWidth > 0) {
-      startLoop(img);
-    }
+    });
 
     return () => {
       disposed = true;
       loadedRef.current = false;
+      cancelMask();
+      cancelMain();
       window.cancelAnimationFrame(rafId);
       observer.disconnect();
       renderer.dispose();
       rendererRef.current = null;
     };
-  }, [src]);
+  }, [src, mode]);
 
   useEffect(() => {
     activeRef.current = active;
@@ -123,5 +151,5 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
   }, [active, reducedMotion]);
 
   const cls = ready && active ? 'briefing-fx ready' : 'briefing-fx';
-  return <canvas ref={canvasRef} className={cls} data-testid="home-backdrop-fx" aria-hidden="true" />;
+  return <canvas key={mode} ref={canvasRef} className={cls} data-testid="home-backdrop-fx" aria-hidden="true" />;
 }
