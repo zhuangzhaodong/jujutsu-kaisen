@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { BattleView } from '@/game/BattleView';
-import { preloadBattleAudio } from '@/game/battle-audio';
 import { HEROES, STAGES } from '@/game/data';
 import { Battle } from '@/game/engine';
 import {
@@ -52,10 +51,6 @@ export default function App() {
   const currentCheckpoint = checkpoints[profile.hero] ?? null;
   const loadout = buildHeroLoadout(hero, profile.summon);
   const combatAudioEnabled = profile.combatAudioEnabled !== false;
-
-  useEffect(() => {
-    if (combatAudioEnabled) preloadBattleAudio();
-  }, [combatAudioEnabled]);
 
   function save(next: Profile) {
     setProfile(next);

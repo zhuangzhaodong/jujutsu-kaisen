@@ -22,10 +22,10 @@ import {
   Waves,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, type CSSProperties, type ComponentType, type PointerEvent, type RefObject } from 'react';
+import { memo, useEffect, useRef, type CSSProperties, type ComponentType, type PointerEvent, type RefObject } from 'react';
 import { HERO_PORTRAITS } from '@/portraits';
 import { BattlePauseDialog } from './BattlePauseDialog';
-import type { BattleHud, Joystick } from './BattleView';
+import type { BattleHud } from './battle-hud-state';
 import { CURSES, HEROES, STAGES } from './data';
 import { endlessSkillCooldown, endlessSkillCost } from './endless';
 import { EndlessUpgrade } from './EndlessUpgrade';
@@ -72,7 +72,8 @@ interface BattleInterfaceProps {
   portrait: boolean;
   reducedMotion: boolean;
   upgradeNotice: string;
-  stickView: Joystick | null;
+  stickBaseRef: RefObject<HTMLDivElement>;
+  stickKnobRef: RefObject<HTMLSpanElement>;
   startStick: (event: PointerEvent<HTMLDivElement>) => void;
   moveStick: (event: PointerEvent<HTMLDivElement>) => void;
   endStick: (event: PointerEvent<HTMLDivElement>) => void;
@@ -85,7 +86,7 @@ interface BattleInterfaceProps {
   onExit: () => void;
 }
 
-export function BattleInterface({
+export const BattleInterface = memo(function BattleInterface({
   canvas,
   config,
   hud,
@@ -95,7 +96,8 @@ export function BattleInterface({
   portrait,
   reducedMotion,
   upgradeNotice,
-  stickView,
+  stickBaseRef,
+  stickKnobRef,
   startStick,
   moveStick,
   endStick,
@@ -123,9 +125,13 @@ export function BattleInterface({
     if (reducedMotion || blocked) return;
     SKILL_ACTIONS.forEach((action, index) => {
       if ((previous[index] ?? 0) <= 0 || (hud.cooldowns[index] ?? 0) > 0) return;
-      buttons.current
-        ?.querySelector(`[data-testid="action-${action}"] svg`)
-        ?.animate([{ filter: 'brightness(2.2) drop-shadow(0 0 6px currentColor)' }, { filter: 'none' }], { duration: 280, easing: 'ease-out' });
+      buttons.current?.querySelector(`[data-testid="action-${action}"] svg`)?.animate(
+        [
+          { transform: 'scale(1.25)', opacity: 1 },
+          { transform: 'scale(1)', opacity: 1 },
+        ],
+        { duration: 240, easing: 'ease-out' },
+      );
     });
   }, [blocked, hud.cooldowns, reducedMotion]);
   const actions = [
@@ -241,13 +247,10 @@ export function BattleInterface({
               onPointerCancel={endStick}
               onLostPointerCapture={endStick}
             >
-              <div
-                className={stickView === null ? 'joystick' : 'joystick active'}
-                style={stickView === null ? undefined : { left: stickView.x, top: stickView.y }}
-              >
+              <div ref={stickBaseRef} className="joystick">
                 <ChevronLeft className="stick-left" size={14} aria-hidden="true" />
                 <ChevronRight className="stick-right" size={14} aria-hidden="true" />
-                <span style={{ transform: `translateX(${String((stickView?.delta ?? 0) * 24)}px)` }} />
+                <span ref={stickKnobRef} />
               </div>
             </div>
             <div className="battle-buttons" ref={buttons}>
@@ -286,4 +289,4 @@ export function BattleInterface({
       </div>
     </main>
   );
-}
+});

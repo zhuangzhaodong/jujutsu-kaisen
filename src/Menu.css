@@ -1047,8 +1047,7 @@
   overflow: hidden;
 }
 .hero-switcher-dialog::backdrop {
-  background: #070813cc;
-  backdrop-filter: blur(4px);
+  background: #070813e0;
 }
 .hero-switcher-shell {
   display: grid;

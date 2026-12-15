@@ -94,7 +94,7 @@ export class CombatFeedback {
     return 1;
   }
 
-  receive(hits: readonly BattleHit[], reduced: boolean): BattleHit | undefined {
+  receive(hits: readonly BattleHit[], reduced: boolean, mobileLite = false): BattleHit | undefined {
     let strongest: BattleHit | undefined;
     let strongestTier: HitTier = 'light';
     let strongestMs = -1;
@@ -106,7 +106,7 @@ export class CombatFeedback {
       const profile = HIT_FEEDBACK_TABLE[tier];
 
       // Channel 5: Pooled particles + shockwave + floating damage numbers (parallel on hit frame).
-      this.particles.spawn(hit, profile, reduced);
+      this.particles.spawn(hit, profile, reduced, mobileLite);
 
       // Channel 3 & 4: Hit flash (50-100ms) + squash-and-stretch deformation (200-300ms).
       const actorId = hit.outgoing ? hit.targetId : -1;
@@ -136,12 +136,13 @@ export class CombatFeedback {
     // Channel 1: Real-time Hitstop (capped <= 120ms, x0.7 decay for rapid combo hits < 1000ms).
     const sinceLast = this.now - this.lastHitstopAt;
     this.comboChain = sinceLast < COMBO_DECAY_WINDOW_MS ? Math.min(4, this.comboChain + 1) : 0;
-    if (sinceLast >= 95 || strongestTier === 'ultimate') {
+    if (sinceLast >= (mobileLite ? 130 : 95) || strongestTier === 'ultimate') {
       const decayed = profile.hitstopMs * COMBO_DECAY_FACTOR ** this.comboChain;
-      const duration = Math.min(MAX_HITSTOP_MS, decayed * (reduced ? 0.55 : 1));
+      const cap = mobileLite ? 82 : MAX_HITSTOP_MS;
+      const duration = Math.min(cap, decayed * (reduced ? 0.55 : mobileLite ? 0.78 : 1));
       this.hitstopRemainingMs = Math.max(this.hitstopRemainingMs, duration);
       this.lastHitstopAt = this.now;
-      if (!reduced && strongestTier === 'ultimate') this.slowRemainingMs = 115;
+      if (!reduced && strongestTier === 'ultimate') this.slowRemainingMs = mobileLite ? 72 : 115;
     }
 
     // Channel 2: Trauma Camera Shake (<= 300ms, decay 1.5-3.0/s, smooth X/Y + roll <= 2deg + directional bias).
@@ -198,8 +199,8 @@ export class CombatFeedback {
     return [1 + dx, 1 - dx];
   }
 
-  draw(c: CanvasRenderingContext2D, enemies: readonly Enemy[] = []): void {
-    this.particles.draw(c, enemies);
+  draw(c: CanvasRenderingContext2D, enemies: readonly Enemy[] = [], mobileLite = false): void {
+    this.particles.draw(c, enemies, mobileLite);
   }
 }
 
@@ -211,16 +212,24 @@ export class ActorFlash {
     this.blits = 0;
   }
 
-  draw(c: CanvasRenderingContext2D, x: number, y: number, opacity: number, sprite: (target: CanvasRenderingContext2D) => void, rim = false): void {
+  draw(
+    c: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    opacity: number,
+    sprite: (target: CanvasRenderingContext2D) => void,
+    rim = false,
+    mobileLite = false,
+  ): void {
     if (opacity <= 0.025 || typeof document === 'undefined') return;
-    // Cap expensive offscreen silhouette blits to 3 per frame so multi-hit AoE waves never lag!
-    if (this.blits >= 3) {
+    // Skip expensive 320x290 offscreen silhouette blits on mobile or beyond 2/frame so AoE hits stay 60fps.
+    if (mobileLite || this.blits >= 2) {
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = opacity * 0.45;
+      c.globalAlpha = opacity * (rim ? 0.56 : 0.42);
       c.fillStyle = '#ffffff';
       c.beginPath();
-      c.ellipse(x, y - 54, 34, 52, 0, 0, Math.PI * 2);
+      c.ellipse(x, y - 54, rim ? 38 : 32, rim ? 56 : 48, 0, 0, Math.PI * 2);
       c.fill();
       c.restore();
       return;

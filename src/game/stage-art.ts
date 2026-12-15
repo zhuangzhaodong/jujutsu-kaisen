@@ -19,6 +19,7 @@ interface Backdrop {
 }
 
 const backdrops = new Map<StageId, Backdrop>();
+const shadeCache = new WeakMap<CanvasRenderingContext2D, { height: number; shade: CanvasGradient }>();
 
 function getBackdrop(stage: StageId): Backdrop | undefined {
   const cached = backdrops.get(stage);
@@ -60,12 +61,17 @@ export function drawStageBackdrop(c: CanvasRenderingContext2D, stage: StageId, c
   const imageHeight = height * 1.1;
   const offset = reducedMotion ? width * 0.05 : Math.min(width * 0.1, width * 0.025 + Math.max(0, camera) * 0.09);
   c.drawImage(image, -offset, -height * 0.05, imageWidth, imageHeight);
-  const shade = c.createLinearGradient(0, 0, 0, height);
-  shade.addColorStop(0, '#070b1a67');
-  shade.addColorStop(0.23, '#070b1a0a');
-  shade.addColorStop(0.65, '#070b1a00');
-  shade.addColorStop(1, '#070b1a66');
-  c.fillStyle = shade;
+  let cached = shadeCache.get(c);
+  if (cached?.height !== height) {
+    const shade = c.createLinearGradient(0, 0, 0, height);
+    shade.addColorStop(0, '#070b1a67');
+    shade.addColorStop(0.23, '#070b1a0a');
+    shade.addColorStop(0.65, '#070b1a00');
+    shade.addColorStop(1, '#070b1a66');
+    cached = { height, shade };
+    shadeCache.set(c, cached);
+  }
+  c.fillStyle = cached.shade;
   c.fillRect(0, 0, width, height);
   return true;
 }

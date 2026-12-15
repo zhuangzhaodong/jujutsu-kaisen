@@ -399,62 +399,109 @@ function shrine(c: CanvasRenderingContext2D, theme: Theme, x: number): void {
   }
 }
 
-function terrain(c: CanvasRenderingContext2D, theme: Theme, x: number, illustrated = false): void {
-  const shade = c.createLinearGradient(0, FLOOR, 0, H);
-  shade.addColorStop(0, illustrated ? `${theme.ground}48` : theme.ground);
-  shade.addColorStop(1, illustrated ? '#0c101cbe' : '#111522');
-  c.fillStyle = shade;
+const terrainShadeCache = new WeakMap<CanvasRenderingContext2D, { key: string; shade: CanvasGradient }>();
+const foregroundVignetteCache = new WeakMap<CanvasRenderingContext2D, CanvasGradient>();
+
+function terrain(c: CanvasRenderingContext2D, theme: Theme, x: number, illustrated = false, lite = false): void {
+  const shadeKey = `${theme.ground}:${illustrated ? '1' : '0'}`;
+  let cachedShade = terrainShadeCache.get(c);
+  if (cachedShade?.key !== shadeKey) {
+    const shade = c.createLinearGradient(0, FLOOR, 0, H);
+    shade.addColorStop(0, illustrated ? `${theme.ground}48` : theme.ground);
+    shade.addColorStop(1, illustrated ? '#0c101cbe' : '#111522');
+    cachedShade = { key: shadeKey, shade };
+    terrainShadeCache.set(c, cachedShade);
+  }
+  c.fillStyle = cachedShade.shade;
   c.fillRect(0, FLOOR, W, H - FLOOR);
   if (illustrated) line(c, [0, FLOOR + 1], [W, FLOOR + 1], `${theme.rim}56`, 1.4);
   c.save();
   const tile = Math.floor(x / 80);
-  for (let i = -1; i < 14; i++) {
+  const step = lite ? 2 : 1;
+  const fracX = wrap(x, 80);
+
+  // Batch ground rim dashes into 1 stroke call instead of 15 separate path draws.
+  c.globalAlpha = 0.3;
+  c.strokeStyle = theme.rim;
+  c.lineWidth = 1.1;
+  c.beginPath();
+  for (let i = -1; i < 14; i += step) {
     const seed = i + tile;
-    const start = i * 80 - wrap(x, 80);
+    const start = i * 80 - fracX;
+    const gap = 16 + noise(seed * 67 + 8) * 31;
+    c.moveTo(start, FLOOR + 1);
+    c.lineTo(start + gap, FLOOR + 1);
+  }
+  c.stroke();
+
+  // Batch ground fracture strokes into 1 stroke call instead of 30 separate path draws.
+  c.globalAlpha = 0.24;
+  c.lineWidth = 1;
+  c.beginPath();
+  for (let i = -1; i < 14; i += step) {
+    const seed = i + tile;
+    const start = i * 80 - fracX;
     const deep = FLOOR + 10 + noise(seed * 131) * (H - FLOOR - 18);
     const gap = 16 + noise(seed * 67 + 8) * 31;
-    c.globalAlpha = 0.3;
-    line(c, [start, FLOOR + 1], [start + gap, FLOOR + 1], theme.rim, 1.1);
-    c.globalAlpha = 0.24;
-    line(c, [start + 8, deep], [start + 21, deep - 2], theme.rim, 1.15);
-    line(c, [start + 21, deep - 2], [start + gap + 2, deep + 1], theme.rim, 0.9);
+    c.moveTo(start + 8, deep);
+    c.lineTo(start + 21, deep - 2);
+    c.lineTo(start + gap + 2, deep + 1);
+  }
+  c.stroke();
+
+  if (!lite) {
     c.globalAlpha = 0.12;
-    oval(c, start + 42, deep + 6, 18 + noise(seed) * 17, 1.15, theme.light);
+    c.fillStyle = theme.light;
+    c.beginPath();
+    for (let i = -1; i < 14; i++) {
+      const seed = i + tile;
+      const start = i * 80 - fracX;
+      const deep = FLOOR + 10 + noise(seed * 131) * (H - FLOOR - 18);
+      const rx = 18 + noise(seed) * 17;
+      c.moveTo(start + 42 + rx, deep + 6);
+      c.ellipse(start + 42, deep + 6, rx, 1.15, 0, 0, TAU);
+    }
+    c.fill();
   }
   c.restore();
 }
 
-function foreground(c: CanvasRenderingContext2D, stage: StageId, theme: Theme, x: number, frame: number): void {
+function foreground(c: CanvasRenderingContext2D, stage: StageId, theme: Theme, x: number, frame: number, lite = false): void {
   c.save();
-  for (let i = 0; i < 26; i++) {
+  const count = lite ? 10 : 26;
+  c.globalAlpha = 0.34;
+  c.fillStyle = theme.light;
+  c.beginPath();
+  const angular = stage === 'shrine' || stage === 'culling';
+  for (let i = 0; i < count; i++) {
     const cx = wrap(i * 79.2 - x * 0.27 + frame * 0.16 * (1 + noise(i)), W);
     const cy = 132 + wrap(i * 25.8 - frame * 0.4, 310);
-    c.globalAlpha = 0.25 + noise(i + 34) * 0.18;
-    if (stage === 'shrine' || stage === 'culling') {
-      polygon(
-        c,
-        [
-          [cx - 2, cy + 1],
-          [cx + 1, cy - 3],
-          [cx + 4, cy],
-          [cx, cy + 2],
-        ],
-        theme.light,
-      );
+    if (angular) {
+      c.moveTo(cx - 2, cy + 1);
+      c.lineTo(cx + 1, cy - 3);
+      c.lineTo(cx + 4, cy);
+      c.lineTo(cx, cy + 2);
+      c.closePath();
     } else {
-      oval(c, cx, cy, 1.25, 0.85, theme.light);
+      c.rect(cx - 1.2, cy - 0.85, 2.4, 1.7);
     }
   }
-  const vignette = c.createLinearGradient(0, H - 47, 0, H);
-  vignette.addColorStop(0, 'transparent');
-  vignette.addColorStop(1, '#0b0e1a');
+  c.fill();
+
+  let vignette = foregroundVignetteCache.get(c);
+  if (vignette === undefined) {
+    vignette = c.createLinearGradient(0, H - 47, 0, H);
+    vignette.addColorStop(0, 'transparent');
+    vignette.addColorStop(1, '#0b0e1a');
+    foregroundVignetteCache.set(c, vignette);
+  }
   c.globalAlpha = 0.75;
   c.fillStyle = vignette;
   c.fillRect(0, H - 47, W, 47);
   c.restore();
 }
 
-export function drawSceneLayer(c: CanvasRenderingContext2D, stageId: StageId, layer: SceneLayer, cameraX = 0, frame = 0): void {
+export function drawSceneLayer(c: CanvasRenderingContext2D, stageId: StageId, layer: SceneLayer, cameraX = 0, frame = 0, lite = false): void {
   const theme = THEMES[stageId];
   c.save();
   switch (layer) {
@@ -483,10 +530,10 @@ export function drawSceneLayer(c: CanvasRenderingContext2D, stageId: StageId, la
       break;
     }
     case 'ground':
-      terrain(c, theme, cameraX);
+      terrain(c, theme, cameraX, false, lite);
       break;
     case 'foreground':
-      foreground(c, stageId, theme, cameraX, frame);
+      foreground(c, stageId, theme, cameraX, frame, lite);
       break;
   }
   c.restore();
@@ -2016,6 +2063,7 @@ function enemy(
   heavyFlash: boolean,
   deform: readonly [number, number],
   gaits: BossGaits,
+  mobileLite = false,
 ): void {
   const { x, y, facing, kind, phase } = unit;
   const boss = isBossSprite(kind);
@@ -2059,10 +2107,13 @@ function enemy(
   if (!reducedMotion && unit.blinkFrom !== undefined) {
     const fade = 1 - unit.blinkFrom.age / 14;
     if (fade > 0.04) {
-      for (const [lerp, opacity] of [
-        [0, 0.36],
-        [0.45, 0.22],
-      ] as const) {
+      const ghosts = mobileLite
+        ? ([[0.25, 0.28]] as const)
+        : ([
+            [0, 0.36],
+            [0.45, 0.22],
+          ] as const);
+      for (const [lerp, opacity] of ghosts) {
         c.save();
         c.translate((unit.blinkFrom.x - x) * (1 - lerp), 0);
         c.globalAlpha *= fade * opacity;
@@ -2071,7 +2122,7 @@ function enemy(
       }
     }
   }
-  if (!reducedMotion && fall === undefined && (unit.dashFrames ?? 0) > 0 && Math.abs(unit.vx) > 6) {
+  if (!reducedMotion && !mobileLite && fall === undefined && (unit.dashFrames ?? 0) > 0 && Math.abs(unit.vx) > 6) {
     const dir = Math.sign(unit.vx);
     for (const [offset, opacity] of [
       [-18, 0.28],
@@ -2084,7 +2135,7 @@ function enemy(
       c.restore();
     }
   }
-  if (!reducedMotion && fall?.phase === 'airborne' && Math.abs(unit.vx) > 1.2) {
+  if (!reducedMotion && !mobileLite && fall?.phase === 'airborne' && Math.abs(unit.vx) > 1.2) {
     for (const [delay, opacity] of [
       [5, 0.15],
       [2.5, 0.28],
@@ -2101,7 +2152,7 @@ function enemy(
     const sx0 = x + facing * 34;
     const sy0 = y - 78;
     const accent = CURSES[kind].color;
-    glow(c, sx0, sy0, 58, accent, 0.36);
+    if (!mobileLite) glow(c, sx0, sy0, 58, accent, 0.36);
     c.save();
     c.translate(sx0, sy0);
     c.scale(facing, 1);
@@ -2118,7 +2169,7 @@ function enemy(
     c.restore();
   }
   // Hit-flash is mutually exclusive with death state (hp > 0).
-  if (unit.hp > 0 && amount > 0) flash.draw(c, x, y, amount, paint, heavyFlash);
+  if (unit.hp > 0 && amount > 0) flash.draw(c, x, y, amount, paint, heavyFlash, mobileLite);
   if (!boss && unit.hp < unit.maxHp && unit.hp > 0) {
     const healthY = y - Math.max(82, CURSES[kind].height * 1.18 + 14);
     c.fillStyle = '#14152a';
@@ -2133,6 +2184,7 @@ export class Renderer {
   private readonly cinematics = new UltimateCinematics();
   private readonly actorFlash = new ActorFlash();
   private readonly gaits = new BossGaits();
+  private readonly warmedBosses = new Set<EnemyKind>();
   private cache: HTMLCanvasElement | null = null;
   private cacheKey = '';
   private encounter = '';
@@ -2146,41 +2198,65 @@ export class Renderer {
     endless = false,
     duelBoss?: EnemyKind,
   ): Promise<void> {
+    const basicMobs: EnemyKind[] = ['crawler', 'leaper', 'sentry', 'brute', 'shade'];
     const enemies: EnemyKind[] =
-      stageId === undefined || endless
+      stageId === undefined
         ? (Object.keys(CURSES) as EnemyKind[])
-        : duelBoss !== undefined
-          ? [duelBoss, 'crawler', 'brute', 'shade']
-          : STAGES[stageId].waves.flat();
+        : endless
+          ? basicMobs
+          : duelBoss !== undefined
+            ? [duelBoss, 'crawler', 'brute', 'shade']
+            : STAGES[stageId].waves.flat();
     // The Culling Game boss can also call a crawler outside the stage's normal waves.
-    if (stageId === 'culling') enemies.push('crawler');
+    if (stageId === 'culling' && !enemies.includes('crawler')) enemies.push('crawler');
     const summons = loadout.flatMap<SummonKind>(({ id, summon }) => {
       if (id === 'megumi-combination') return ['dogs', 'dogs-white', 'nue'];
       if (summon === 'dogs') return ['dogs', 'dogs-white'];
       return summon === undefined ? [] : [summon];
     });
     if (heroId === 'yuta' && !summons.includes('rika')) summons.push('rika');
-    const bossList: EnemyKind[] = stageId === undefined || endless ? enemies : duelBoss !== undefined ? [duelBoss] : [STAGES[stageId].boss];
+    // In endless mode, load bosses lazily when their wave arrives instead of decoding all 5 boss atlases (~75 MB RGBA) upfront.
+    const bossList: EnemyKind[] = stageId === undefined ? enemies : endless ? [] : duelBoss !== undefined ? [duelBoss] : [STAGES[stageId].boss];
     const entranceBosses = bossList.filter((kind): kind is Extract<EnemyKind, 'sukuna' | 'mahito' | 'hanami' | 'kenjaku' | 'calamity'> => isBossSprite(kind));
+    for (const boss of entranceBosses) this.warmedBosses.add(boss);
     await Promise.all([
       this.heroSprites.preload(heroId),
       preloadEntrancePortraits(heroId, entranceBosses),
       preloadUltimatePlate(heroId),
       preloadSkillTextures(loadout),
       preloadCreatureSprites([...enemies, ...summons]),
-      preloadBossSprites(bossList),
-      preloadKnockdownSprites(stageId === undefined || endless ? enemies : [...enemies, ...bossList]),
+      bossList.length > 0 ? preloadBossSprites(bossList) : undefined,
+      preloadKnockdownSprites(stageId === undefined ? enemies : [...enemies, ...bossList]),
       stageId === undefined ? undefined : preloadStageBackdrop(stageId),
-      stageId !== 'shrine' && (endless || stageId === undefined) ? preloadStageBackdrop('shrine') : undefined,
+      stageId === undefined ? preloadStageBackdrop('shrine') : undefined,
     ]);
+  }
+
+  private warmActiveBosses(state: BattleState): void {
+    const candidates: EnemyKind[] = [];
+    if (state.endless?.boss !== undefined && state.endless.boss !== null) candidates.push(state.endless.boss);
+    for (const unit of state.enemies) {
+      if (isBossSprite(unit.kind)) candidates.push(unit.kind);
+      if (unit.appearance !== undefined && isBossSprite(unit.appearance)) candidates.push(unit.appearance);
+    }
+    for (const kind of candidates) {
+      if (!isBossSprite(kind) || this.warmedBosses.has(kind)) continue;
+      this.warmedBosses.add(kind);
+      void preloadBossSprites([kind]);
+      void preloadEntrancePortraits(state.config.heroId, [kind]);
+      void preloadKnockdownSprites([kind]);
+      if (kind === 'sukuna') void preloadStageBackdrop('shrine');
+    }
   }
 
   get knockoutDuration(): number {
     return this.heroSprites.knockoutDuration;
   }
 
-  draw(c: CanvasRenderingContext2D, state: BattleState, reducedMotion = false, knockoutElapsed?: number, feedback?: CombatFeedback): void {
+  draw(c: CanvasRenderingContext2D, state: BattleState, reducedMotion = false, knockoutElapsed?: number, feedback?: CombatFeedback, vfxLite = false): void {
     this.actorFlash.beginFrame();
+    this.warmActiveBosses(state);
+    const lite = reducedMotion || vfxLite;
     const stage = state.config.stageId;
     const theme = THEMES[stage];
     const camera = state.cameraX;
@@ -2219,7 +2295,7 @@ export class Renderer {
       if (key !== this.cacheKey) {
         const back = cache.getContext('2d');
         if (back !== null) {
-          for (const layer of SCENE_LAYERS) if (layer !== 'foreground') drawSceneLayer(back, stage, layer, cacheCamera);
+          for (const layer of SCENE_LAYERS) if (layer !== 'foreground') drawSceneLayer(back, stage, layer, cacheCamera, 0, lite);
           this.cacheKey = key;
         }
       }
@@ -2228,23 +2304,23 @@ export class Renderer {
         painted = true;
       }
     }
-    if (!painted) for (const layer of SCENE_LAYERS) if (layer !== 'foreground') drawSceneLayer(c, stage, layer, camera);
+    if (!painted) for (const layer of SCENE_LAYERS) if (layer !== 'foreground') drawSceneLayer(c, stage, layer, camera, 0, lite);
     this.cinematics.draw(c, state.frame, camera, W, H, reducedMotion);
-    if (loadedBackdrop) terrain(c, theme, camera, true);
+    if (loadedBackdrop) terrain(c, theme, camera, true, lite);
     c.save();
     c.translate(-camera, 0);
-    drawSkillBackdrop(c, state.effects, camera, W, H, reducedMotion);
-    drawBossDomainBackdrop(c, state.hazards, reducedMotion);
+    drawSkillBackdrop(c, state.effects, camera, W, H, lite);
+    drawBossDomainBackdrop(c, state.hazards, lite);
     const hidePlatforms = state.effects.some(
       (fx) => (fx.skillId === 'gojo-domain' || fx.skillId === 'yuta-domain') && fx.progress > 0.04 && fx.progress < 0.84,
     );
     if (!hidePlatforms) for (const ledge of state.platforms) platform(c, ledge, theme);
     if (state.endless === undefined && state.config.mode !== 'duel')
       hingeGate(c, state.gateX, state.phase === 'gate' || state.phase === 'won', state.frame, theme, state.room);
-    for (const area of state.hazards) drawEnemyHazard(c, area, reducedMotion);
+    for (const area of state.hazards) drawEnemyHazard(c, area, lite);
     this.drawFallen(c, state, reducedMotion);
     for (const unit of state.enemies) {
-      drawEnemyAura(c, unit, state.frame, reducedMotion);
+      drawEnemyAura(c, unit, state.frame, lite);
       enemy(
         c,
         unit,
@@ -2255,9 +2331,10 @@ export class Renderer {
         feedback?.flashHeavy(unit.id) ?? false,
         feedback?.deform(unit.id) ?? [1, 1],
         this.gaits,
+        vfxLite,
       );
     }
-    drawSkillWindup(c, state.player, reducedMotion);
+    drawSkillWindup(c, state.player, lite);
     const [psx, psy] = feedback?.deform(-1) ?? [1, 1];
     c.save();
     if (psx !== 1 || psy !== 1) {
@@ -2267,7 +2344,7 @@ export class Renderer {
     }
     drawPlayer(c, state, this.heroSprites, reducedMotion, knockoutElapsed);
     c.restore();
-    drawLimitlessPalm(c, state.player, reducedMotion);
+    drawLimitlessPalm(c, state.player, lite);
     // Player hit-flash is mutually exclusive with death and late invulnerability blinking.
     const playerFlash = feedback?.flash(-1) ?? 0;
     if (playerFlash > 0 && state.player.hp > 0 && state.player.invulnerable >= 34) {
@@ -2280,18 +2357,19 @@ export class Renderer {
           this.heroSprites.draw(target, state, 'hurt', 0.85, reducedMotion);
         },
         feedback?.flashHeavy(-1) ?? false,
+        vfxLite,
       );
     }
     for (const fx of state.effects) {
       if (feedback !== undefined && fx.amount !== undefined && (fx.kind === 'impact' || fx.kind === 'hurt')) continue;
-      effect(c, fx, reducedMotion);
+      effect(c, fx, lite);
     }
-    feedback?.draw(c, state.enemies);
+    feedback?.draw(c, state.enemies, vfxLite);
     c.restore();
-    if (!reducedMotion) drawSceneLayer(c, stage, 'foreground', camera, state.frame);
+    if (!reducedMotion) drawSceneLayer(c, stage, 'foreground', camera, state.frame, lite);
     c.restore();
-    drawLimitlessScreenOverlay(c, state, camera, W, H, reducedMotion);
-    drawHeroScreenOverlay(c, state, camera, W, H, reducedMotion);
+    drawLimitlessScreenOverlay(c, state, camera, W, H, lite);
+    drawHeroScreenOverlay(c, state, camera, W, H, lite);
     drawBossTaunt(c, state, camera, W, reducedMotion);
     drawBossCutin(c, state, reducedMotion);
     drawEntranceCutin(c, state, W, reducedMotion);

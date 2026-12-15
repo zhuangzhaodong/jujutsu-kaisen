@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import nightRiftMaskUrl from '@/assets/menu/night-rift-mask.webp';
+import { isMobileDevice } from '@/game/perf-tier';
 import { createHomeBackdropFallback2D, createHomeBackdropWebGL, type HomeBackdropRenderer } from './home-backdrop-renderer';
 
 interface HomeBackdropCanvasProps {
@@ -70,13 +71,16 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
     let dpr = 1;
     let rafId = 0;
     let startMs = 0;
+    let lastDrawMs = 0;
+    const mobile = isMobileDevice();
+    const minFrameMs = mobile ? 33 : 0;
 
     const measure = () => {
       const rect = canvas.getBoundingClientRect();
       cssW = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
       cssH = Math.max(1, Math.round(rect.height > 0 ? rect.height : window.innerHeight));
       const rawDpr = window.devicePixelRatio;
-      dpr = Math.min(rawDpr > 0 ? rawDpr : 1, 1.5);
+      dpr = Math.min(rawDpr > 0 ? rawDpr : 1, mobile ? 0.85 : 1.5);
     };
 
     const drawFrame = (timeSec: number) => {
@@ -118,7 +122,8 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
       const tick = (now: number) => {
         if (disposed) return;
         if (startMs === 0) startMs = now;
-        if (activeRef.current && !reducedRef.current) {
+        if (activeRef.current && !reducedRef.current && (minFrameMs === 0 || now - lastDrawMs >= minFrameMs)) {
+          lastDrawMs = now;
           drawFrame((now - startMs) / 1000);
         }
         rafId = window.requestAnimationFrame(tick);
@@ -146,7 +151,7 @@ export function HomeBackdropCanvas({ src, active, reducedMotion }: HomeBackdropC
     const cssW = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
     const cssH = Math.max(1, Math.round(rect.height > 0 ? rect.height : window.innerHeight));
     const rawDpr = window.devicePixelRatio;
-    const dpr = Math.min(rawDpr > 0 ? rawDpr : 1, 1.5);
+    const dpr = Math.min(rawDpr > 0 ? rawDpr : 1, isMobileDevice() ? 0.85 : 1.5);
     rendererRef.current.render(cssW, cssH, dpr, 0, reducedMotion);
   }, [active, reducedMotion]);
 

@@ -1,5 +1,6 @@
 import * as Tone from '@/lib/tone';
 import type { HitFeedbackProfile, HitMaterial, HitTier } from './hit-feel-config';
+import { isMobileDevice } from './perf-tier';
 
 interface BandRig {
   lowSynth: Tone.MembraneSynth;
@@ -41,12 +42,13 @@ export class HitSfxSynth {
       });
   }
 
-  trigger(tier: HitTier, material: HitMaterial, profile: HitFeedbackProfile, nowMs: number): void {
-    if (!this.started || Tone.isMuted()) return;
-    if (nowMs - this.lastTriggerMs < 24) return;
+  trigger(tier: HitTier, material: HitMaterial, profile: HitFeedbackProfile, nowMs: number): boolean {
+    if (!this.started || Tone.isMuted()) return false;
+    const mobile = isMobileDevice();
+    if (nowMs - this.lastTriggerMs < (mobile ? 68 : 24)) return false;
     this.lastTriggerMs = nowMs;
     const rig = this.ensureRig();
-    if (rig === null) return;
+    if (rig === null) return false;
 
     // ±5–10% pitch randomization per hit to avoid repetitive machine-gunning.
     const jitter = 0.91 + Math.random() * 0.18;
@@ -85,11 +87,14 @@ export class HitSfxSynth {
       rig.midPing.triggerAttackRelease(340 * jitter, 0.032);
     }
 
-    // 3. High band (>8 kHz): crisp blade steel-zing vs sharp air-crack
-    const highFreq = isBlade ? 9800 : material === 'lightning' ? 10400 : isFist ? 8200 : 8600;
-    rig.highFilter.frequency.value = highFreq * jitter;
-    rig.highBus.volume.value = (isBlade ? -8.5 : material === 'lightning' ? -10.5 : isFist ? -13 : -15) + gainBoost;
-    rig.highNoise.triggerAttackRelease(isBlade ? 0.068 : tier === 'light' ? 0.032 : 0.062);
+    // 3. High band (>8 kHz): crisp blade steel-zing vs sharp air-crack (skip on mobile light hits to stay lightweight)
+    if (!mobile || tier !== 'light') {
+      const highFreq = isBlade ? 9800 : material === 'lightning' ? 10400 : isFist ? 8200 : 8600;
+      rig.highFilter.frequency.value = highFreq * jitter;
+      rig.highBus.volume.value = (isBlade ? -8.5 : material === 'lightning' ? -10.5 : isFist ? -13 : -15) + gainBoost;
+      rig.highNoise.triggerAttackRelease(isBlade ? 0.068 : tier === 'light' ? 0.032 : 0.062);
+    }
+    return true;
   }
 
   dispose(): void {

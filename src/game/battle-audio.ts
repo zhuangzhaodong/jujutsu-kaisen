@@ -18,6 +18,7 @@ import {
 import { HIT_FEEDBACK_TABLE, resolveHitMaterial, resolveHitTier } from './hit-feel-config';
 import { HitSfxSynth } from './hit-sfx-synth';
 import { isLimitlessSkill } from './limitless-origin';
+import { isMobileDevice } from './perf-tier';
 import { TYPHOON_FLASH_PROGRESS } from './typhoon-charge';
 import type { BattleHit, BattleSoundEvent, BattleState, Enemy, EnemyKind, Pose } from './types';
 
@@ -34,6 +35,14 @@ const effectBank = new Map<EffectTrack, Howl>();
 const voiceBank = new Map<VoiceCue, Howl>();
 const reactionBank = new Map<EnemyKind, Howl[]>();
 const pendingSounds = new Set<Howl>();
+const activeHtml5 = new Set<Howl>();
+const CORE_MOBILE_EFFECTS: readonly (readonly [Lane, EffectCue])[] = [
+  ['impact', 'light'],
+  ['impact', 'heavy'],
+  ['motion', 'blade'],
+  ['motion', 'air'],
+  ['technique', 'energy'],
+];
 const magicLanes = ['technique', 'enemy'] as const;
 const heroEffortPitch = { gojo: 1, megumi: 0.92, geto: 0.83, yuta: 1.14 } as const;
 const heroEntranceVoices = { gojo: 'gojoDomain', megumi: 'megumi', geto: 'geto', yuta: 'yuta' } as const satisfies Record<string, VoiceCue>;
@@ -79,19 +88,45 @@ function makeSound(src: string): Howl {
   return new Howl({ src: [src], format: ['wav'], volume: 1, pool: 1 });
 }
 
+function getEffectSound(key: EffectTrack, cue: EffectCue): Howl {
+  let sound = effectBank.get(key);
+  if (sound === undefined) {
+    sound = makeSound(effects[cue].src);
+    effectBank.set(key, sound);
+  }
+  return sound;
+}
+
+function getVoiceSound(cue: VoiceCue): Howl {
+  let sound = voiceBank.get(cue);
+  if (sound === undefined) {
+    sound = makeSound(voices[cue]);
+    voiceBank.set(cue, sound);
+  }
+  return sound;
+}
+
 function warmEnemyReactions(kind: EnemyKind, count: number): void {
+  if (isMobileDevice()) return;
   const sounds = reactionBank.get(kind) ?? [];
-  while (sounds.length < count) sounds.push(makeSound(enemyHits[kind]));
+  const cap = Math.min(count, 2);
+  while (sounds.length < cap) sounds.push(makeSound(enemyHits[kind]));
   reactionBank.set(kind, sounds);
 }
 
 export function preloadBattleAudio(): void {
   if (effectBank.size > 0) return;
-  for (const cue of Object.keys(effects) as EffectCue[]) {
-    for (const lane of effectLanes[cue]) effectBank.set(`${lane}:${cue}`, makeSound(effects[cue].src));
+  if (isMobileDevice()) {
+    // Only prewarm 5 core SFX on mobile to avoid opening 60+ HTML5 <audio> pipelines at once.
+    for (const [lane, cue] of CORE_MOBILE_EFFECTS) {
+      getEffectSound(`${lane}:${cue}`, cue);
+    }
+    return;
   }
-  for (const cue of Object.keys(voices) as VoiceCue[]) voiceBank.set(cue, makeSound(voices[cue]));
-  // The first wave may start with two of the same standard enemy.
+  for (const cue of Object.keys(effects) as EffectCue[]) {
+    for (const lane of effectLanes[cue]) getEffectSound(`${lane}:${cue}`, cue);
+  }
+  for (const cue of Object.keys(voices) as VoiceCue[]) getVoiceSound(cue);
   for (const kind of Object.keys(enemyHits) as EnemyKind[]) warmEnemyReactions(kind, isBossTechniqueSource(kind) ? 1 : 2);
 }
 
@@ -123,19 +158,37 @@ function startClip(
   ready: (clip: Playing) => void,
   dropped: (clip: Playing) => void,
   rate = 1,
+  priority = false,
 ): Playing | undefined {
   if (pendingSounds.has(sound) || sound.playing()) return undefined;
+  const mobile = isMobileDevice();
+  if (mobile) {
+    // Prune any stale entries and strictly cap concurrent HTML5 <audio> plays on mobile WebViews.
+    for (const item of activeHtml5) {
+      if (!pendingSounds.has(item) && !item.playing()) activeHtml5.delete(item);
+    }
+    const cap = priority ? 2 : 1;
+    if (activeHtml5.size >= cap) return undefined;
+  }
   // The HTML5 player locks volume and stop while play() is pending.
   sound.volume(volume);
   const id = sound.play();
   if (typeof id !== 'number') return undefined;
-  if (rate !== 1) sound.rate(rate, id);
+  // Never mutate playbackRate on mobile HTML5 <audio> — resampler re-init causes main-thread stalls.
+  if (!mobile && rate !== 1) sound.rate(rate, id);
   pendingSounds.add(sound);
+  activeHtml5.add(sound);
   const clip = { sound, id, startedPlaying: false };
+  const releaseActive = () => {
+    activeHtml5.delete(sound);
+  };
   const callbacks: { failed: () => void; started: () => void } = {
     failed: () => {
       pendingSounds.delete(sound);
+      activeHtml5.delete(sound);
       sound.off('play', callbacks.started, id);
+      sound.off('end', releaseActive, id);
+      sound.off('stop', releaseActive, id);
       dropped(clip);
     },
     started: () => {
@@ -145,16 +198,20 @@ function startClip(
       if (current(clip) && canPlay() && performance.now() - time <= tolerance) ready(clip);
       else {
         sound.stop(id);
+        activeHtml5.delete(sound);
         dropped(clip);
       }
     },
   };
   sound.once('play', callbacks.started, id);
   sound.once('playerror', callbacks.failed, id);
+  sound.once('end', releaseActive, id);
+  sound.once('stop', releaseActive, id);
   return clip;
 }
 
 function stopClip(clip: Playing): void {
+  activeHtml5.delete(clip.sound);
   if (clip.startedPlaying) clip.sound.stop(clip.id);
 }
 
@@ -346,6 +403,7 @@ export class BattleAudio {
   }
 
   private prepareReactions(enemies: readonly Enemy[]): void {
+    if (isMobileDevice()) return;
     const newest = enemies.at(-1)?.id;
     if (newest === this.newestEnemy) return;
     this.newestEnemy = newest;
@@ -382,11 +440,13 @@ export class BattleAudio {
       } else if (!hit.outgoing) incoming = true;
     }
     // Parallel 3-band layered impact SFX (60-120Hz low+compressor, 2-4kHz mid, >8kHz high) synchronized on hit frame!
+    const mobile = isMobileDevice();
     if (strongestNew !== undefined) {
       const tier = resolveHitTier(strongestNew);
       const material = resolveHitMaterial(strongestNew);
-      this.hitSynth.trigger(tier, material, HIT_FEEDBACK_TABLE[tier], time);
-      if (strongestNew.outgoing && strongestNew.periodic !== true) {
+      const synthPlayed = this.hitSynth.trigger(tier, material, HIT_FEEDBACK_TABLE[tier], time);
+      // On mobile, let zero-latency WebAudio HitSfxSynth carry regular hit impacts without choking HTML5 <audio>.
+      if ((!mobile || !synthPlayed) && strongestNew.outgoing && strongestNew.periodic !== true) {
         const isHeavy = tier === 'heavy' || tier === 'ultimate';
         const isNormal = strongestNew.source === 'normal';
         if (isNormal && strongestNew.heroId === 'yuta') {
@@ -403,6 +463,7 @@ export class BattleAudio {
     if (incoming) this.effect('heavy', 'impact', 0.64, 3, time, pitchJitter());
     if (red && state.effects.some((fx) => fx.skillId === 'gojo-red' && fx.waveContact?.progress === 0))
       this.effect('redCollision', 'redContact', 0.62, 3, time, pitchJitter());
+    if (mobile) return;
     const headroom = Math.min(1, 2.4 / Math.max(1, playing + targets.size));
     for (const hit of targets.values()) this.playReaction(hit, reactionVolume[hit.power] * headroom, time);
   }
@@ -465,8 +526,8 @@ export class BattleAudio {
     options?: { track?: VoiceTrack; volume?: number; durationMs?: number; rate?: number },
   ): void {
     const track: VoiceTrack = options?.track ?? ('pose' in owner ? 'hero' : 'boss');
-    const sound = voiceBank.get(cue);
-    if (sound === undefined || sound.state() !== 'loaded') return;
+    const sound = getVoiceSound(cue);
+    if (sound.state() !== 'loaded') return;
     const duration = options?.durationMs ?? sound.duration() * 1000;
     if (duration <= 0 || duration + voiceLead > (expires - frame) * frameMs) return;
     this.clearVoice(track);
@@ -483,6 +544,7 @@ export class BattleAudio {
         if (this.voiceTracks.get(track)?.clip === candidate) this.clearVoice(track);
       },
       options?.rate ?? 1,
+      true,
     );
     if (clip === undefined) return;
     this.voiceTracks.set(track, { clip, owner, expires });
@@ -521,11 +583,16 @@ export class BattleAudio {
 
   private effect(cue: EffectCue, lane: Lane, volume: number, level: number, time: number, rate = 1): void {
     const key: EffectTrack = `${lane}:${cue}`;
-    const sound = effectBank.get(key);
-    if (sound === undefined || sound.state() !== 'loaded' || pendingSounds.has(sound)) return;
+    const sound = getEffectSound(key, cue);
+    if (sound.state() !== 'loaded' || pendingSounds.has(sound)) return;
+    const mobile = isMobileDevice();
+    const minGap = mobile ? Math.max(effects[cue].gap, 145) : effects[cue].gap;
     const prior = this.tracks.get(lane);
-    if ((prior?.level ?? 0) >= level && time - (this.lastEffects.get(key) ?? -Infinity) < effects[cue].gap) return;
-    if (prior !== undefined && prior.clip.sound.playing(prior.clip.id) && (prior.level > level || (prior.level === level && time - prior.started < 90))) return;
+    if ((prior?.level ?? 0) >= level && time - (this.lastEffects.get(key) ?? -Infinity) < minGap) return;
+    if (prior !== undefined && prior.clip.sound.playing(prior.clip.id)) {
+      if (mobile && prior.level >= level) return;
+      if (prior.level > level || (prior.level === level && time - prior.started < 90)) return;
+    }
     this.stopEffect(lane);
     const magic = lane === 'technique' || lane === 'enemy';
     const gain = () => (this.voiceTracks.size > 0 && magic ? volume * 0.58 : volume);
@@ -540,6 +607,7 @@ export class BattleAudio {
         if (this.tracks.get(lane)?.clip.id === id) this.tracks.delete(lane);
       },
       rate,
+      level >= 3 && lane === 'technique',
     );
     if (clip === undefined) return;
     this.lastEffects.set(key, time);

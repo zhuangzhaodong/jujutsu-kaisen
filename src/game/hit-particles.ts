@@ -269,10 +269,11 @@ export class HitParticlePool {
   private numberCursor = 0;
   private activeSparks = 0;
 
-  spawn(hit: BattleHit, profile: HitFeedbackProfile, reduced: boolean): void {
+  spawn(hit: BattleHit, profile: HitFeedbackProfile, reduced: boolean, mobileLite = false): void {
     const color = hitColorFor(hit);
     const material = resolveHitMaterial(hit);
     const isNormal = hit.source === 'normal' && hit.crit !== true;
+    const lite = reduced || mobileLite;
     const shock = this.shocks[this.shockCursor];
     this.shockCursor = (this.shockCursor + 1) % SHOCK_POOL_SIZE;
     if (shock !== undefined) {
@@ -284,7 +285,7 @@ export class HitParticlePool {
       shock.size = isNormal ? profile.size * 1.14 : profile.size;
       shock.color = color;
       shock.direction = hit.direction;
-      shock.reduced = reduced;
+      shock.reduced = lite;
       shock.normal = isNormal;
       shock.heroId = hit.heroId;
       shock.material = material;
@@ -308,9 +309,16 @@ export class HitParticlePool {
       num.size = profile.size;
     }
 
-    const scaled = isNormal ? Math.max(14, Math.round(profile.particleCount * 0.85)) : profile.particleCount;
-    const baseCount = reduced ? Math.max(6, Math.round(scaled * 0.35)) : hit.periodic === true ? 10 : scaled;
-    const count = this.activeSparks > 130 ? Math.max(6, Math.round(baseCount * 0.5)) : baseCount;
+    const scaled = isNormal ? Math.max(10, Math.round(profile.particleCount * 0.85)) : profile.particleCount;
+    const baseCount = reduced
+      ? Math.max(5, Math.round(scaled * 0.35))
+      : mobileLite
+        ? Math.max(6, Math.round((hit.periodic === true ? 6 : scaled) * 0.48))
+        : hit.periodic === true
+          ? 10
+          : scaled;
+    const sparkSoftCap = mobileLite ? 72 : 130;
+    const count = this.activeSparks > sparkSoftCap ? Math.max(4, Math.round(baseCount * 0.45)) : baseCount;
     const coneHalf = material === 'blade' ? 0.85 : material === 'heavy' ? 1.35 : 1.1;
     for (let i = 0; i < count; i++) {
       const spark = this.sparks[this.sparkCursor];
@@ -359,7 +367,7 @@ export class HitParticlePool {
     }
   }
 
-  draw(c: CanvasRenderingContext2D, enemies: readonly Enemy[]): void {
+  draw(c: CanvasRenderingContext2D, enemies: readonly Enemy[], mobileLite = false): void {
     c.save();
     for (const spark of this.sparks) {
       if (!spark.active) continue;
@@ -367,7 +375,7 @@ export class HitParticlePool {
       const sz = spark.size * (0.35 + rem * 0.65);
       c.globalAlpha = rem ** 1.4;
       c.fillStyle = spark.color;
-      if (spark.material === 'heavy') {
+      if (spark.material === 'heavy' || mobileLite) {
         c.fillRect(spark.x - sz * 0.5, spark.y - sz * 0.5, sz * 1.15, sz * 0.9);
       } else {
         const tailScale = spark.material === 'blade' || spark.material === 'lightning' ? 0.032 : 0.022;
@@ -398,11 +406,12 @@ export class HitParticlePool {
       }
     }
 
-    // Batch-render pooled floating damage numbers.
+    // Batch-render pooled floating damage numbers with quantized font sizes to avoid font-atlas churn.
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.strokeStyle = '#120d1c';
     c.lineWidth = 3.2;
+    let lastPx = -1;
     for (const num of this.numbers) {
       if (!num.active) continue;
       const t = num.ageMs / num.lifeMs;
@@ -410,11 +419,20 @@ export class HitParticlePool {
       const x = num.x + num.driftX * t;
       const y = num.y - 30 * easeUp;
       const punch = num.heavy || num.crit ? 1 + 0.32 * Math.max(0, 1 - num.ageMs / 120) ** 2 : 1 + 0.14 * Math.max(0, 1 - num.ageMs / 90);
-      const px = Math.round((num.crit ? 19 : num.heavy ? 18 : 15) * Math.min(1.22, num.size) * punch);
+      const rawPx = (num.crit ? 19 : num.heavy ? 18 : 15) * Math.min(1.22, num.size) * punch;
+      const px = Math.max(12, Math.round(rawPx / 2) * 2);
       c.globalAlpha = Math.min(1, (1 - t) * 2.5);
-      c.font = `900 ${String(px)}px system-ui,sans-serif`;
+      if (px !== lastPx) {
+        c.font = `900 ${String(px)}px system-ui,sans-serif`;
+        lastPx = px;
+      }
       const text = num.crit ? `${String(num.amount)}!` : String(num.amount);
-      c.strokeText(text, x, y);
+      if (!mobileLite || num.heavy || num.crit) {
+        c.strokeText(text, x, y);
+      } else {
+        c.fillStyle = '#120d1c';
+        c.fillText(text, x + 1, y + 1);
+      }
       c.fillStyle = num.color;
       c.fillText(text, x, y);
     }
